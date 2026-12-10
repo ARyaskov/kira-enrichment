@@ -21,7 +21,7 @@
     "graphml_html_svg_and_evidence": "implemented",
     "linux_x86_64_avx2": "runtime_verified",
     "linux_aarch64_neon": "compile_verified",
-    "windows_and_macos": "workflow_configured_unverified",
+    "windows_and_macos": "compile_verified_runtime_pending",
     "hosted_release": "gated_unverified",
     "crates_io_publish_dry_run": "release_verified",
     "competitor_biological_benchmarks": "unmeasured",

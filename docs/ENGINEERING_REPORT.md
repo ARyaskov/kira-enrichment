@@ -47,7 +47,7 @@ The adapter matches inspected marker schemas from a local `kira-scg` revision. I
 
 ## Hardware, scaling, and memory
 
-AVX2 uses vector AND and byte-nibble population counts. NEON uses vector AND and byte population counts. Runtime detection is checked before dispatch. Linux x86_64 ran a bit-level oracle and synthetic dense ORA fixtures. Linux aarch64 compiled. Native aarch64, Windows, and macOS execution remain unverified.
+AVX2 uses vector AND and byte-nibble population counts. NEON uses vector AND and byte population counts. Runtime detection is checked before dispatch. Linux x86_64 ran a bit-level oracle and synthetic dense ORA fixtures. Linux aarch64, Windows x86_64 MSVC, and macOS aarch64 compiled under their target standard libraries. Native aarch64, Windows, and macOS execution remain unverified.
 
 In release builds on the i7-12700, the synthetic 32-group ORA benchmark measured 128.94 ms median at one worker and 38.35 ms at four. Process peak RSS medians were 41,404 KiB and 71,728 KiB. The 2,000-set simple GSEA benchmark measured 106.78 ms at one and 43.18 ms at four. Per-worker scratch is bounded in GSEA, with a cap on estimated aggregate null workspace. ORA output retention and full snapshot loading remain scaling constraints. The relative scaling numbers compare this program with itself. The yeast GO and human Reactome positive controls exercised real knowledge and measured import and ORA end to end. No large-workload competitor runtime, memory reduction, hardware-counter, or public expression-study benchmark is available. See [benchmarks](BENCHMARKS.md).
 
