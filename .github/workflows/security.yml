@@ -1,0 +1,28 @@
+name: Security
+
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: '11 4 * * 1'
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install pinned audit tools
+        run: |
+          cargo install cargo-audit --version 0.23.0 --locked
+          cargo install cargo-deny --version 0.22.3 --locked
+      - name: Check RustSec advisories
+        run: cargo audit
+      - name: Check licenses, advisories, sources, and yanked crates
+        run: cargo deny check

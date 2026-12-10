@@ -1,0 +1,28 @@
+name: Statistics
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  oracle:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install pinned statistical oracle
+        run: |
+          python3 -m venv "$RUNNER_TEMP/kira-oracle"
+          "$RUNNER_TEMP/kira-oracle/bin/python" -m pip install --only-binary=:all: scipy==1.18.1 numpy==2.5.5
+      - run: cargo test --locked --release --lib
+      - run: cargo build --locked --release --examples --bin kira-enrichment
+      - name: Compare public ORA with SciPy and integer probabilities
+        run: '"$RUNNER_TEMP/kira-oracle/bin/python" tools/validate_fisher.py target/release/kira-enrichment'
+      - name: Record seeded rare-tail fixture
+        run: target/release/examples/gsea_measure calibration
