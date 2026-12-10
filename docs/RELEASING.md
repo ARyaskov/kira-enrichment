@@ -8,7 +8,7 @@ The release workflow is gated by the production validation inventory. The readin
 
 Third-party Actions are pinned to immutable commits. At authoring time the upstream releases were checkout v7.0.1, upload-artifact v7.0.2, download-artifact v8.0.2, and crates-io-auth-action v1.0.6. Check their upstream release notes and commit identities before changing pins.
 
-`statistics.yml` runs the SciPy and integer CLI oracle and the synthetic rare-tail fixture. `benchmarks.yml` captures repeat synthetic workloads. The workflows have not run on GitHub in this checkout. `actionlint` and `act` were not installed in the available environment, so neither GitHub Actions semantic validation nor local runner execution has been completed.
+`statistics.yml` runs the SciPy and integer CLI oracle and the synthetic rare-tail fixture. `benchmarks.yml` captures repeat synthetic workloads. The workflows have not run on GitHub in this checkout. Actionlint 1.7.12 passed locally using the verified upstream archive. No local or hosted runner execution of these workflows was completed.
 
 ## Release prerequisites
 
@@ -18,7 +18,7 @@ Third-party Actions are pinned to immutable commits. At authoring time the upstr
 4. Register the crate and configure a crates.io Trusted Publisher for this repository, the `release.yml` workflow, and the protected `crates-io` environment. Initial registration and ownership are repository-owner actions. Refer to [crates.io trusted publishing](https://crates.io/docs/trusted-publishing) and the [official authentication action](https://github.com/rust-lang/crates-io-auth-action).
 5. Confirm that the stable semantic version tag matches `Cargo.toml` and Rust 1.100.1, then authorize creation and pushing of the tag. Tag creation and publication are separate external actions and are not performed during ordinary development.
 
-The current release workflow builds native GNU Linux x86_64 and aarch64, Windows x86_64 MSVC, and macOS aarch64 archives. Each build runs the binary's help command and emits a SHA-256 checksum. Linux musl and Intel macOS builds, package-installation tests, full feature compatibility, and runtime CPU validation remain release gaps. The workflow generates a CycloneDX dependency SBOM and stages it with the archives. Its generation and attachment have not been verified by an actual workflow run. Provenance attestations are not implemented.
+The current release workflow builds native GNU Linux x86_64 and aarch64, Windows x86_64 MSVC, and macOS aarch64 archives. Each build runs the binary's help command and emits a SHA-256 checksum. Linux musl and Intel macOS builds, package-installation tests, full feature compatibility, and runtime CPU validation remain release gaps. The workflow generates a CycloneDX dependency SBOM and stages it with the archives. Its generation and attachment have not been verified by an actual workflow run. The crates.io dry run verified the packaged crate and aborted upload as requested. Provenance attestations are not implemented.
 
 The tag-triggered publishing job requests a short-lived crates.io credential through OIDC only after readiness and a protected environment. It publishes the crate and then creates the GitHub Release from uploaded archives without overwriting existing assets. Configure the environment before use. A manual workflow dispatch does not publish, and its metadata check requires a stable tag ref.
 

@@ -4,4 +4,4 @@ The experimental multilevel method uses simple permutations first. For rare-even
 
 Estimates carry levels, evaluation counts, reuse, probability and log probability, and uncertainty when available. The reported log uncertainty is a delta-method estimate from independent replicates. It is not fgsea's log2err. Budget exhaustion, a stalled pilot, and insufficient precision produce an explicit unresolved status.
 
-Exact enumeration and one repeated rare-tail synthetic scenario have been checked. External fgsea, GSEApy, and PyFgsea agreement, FDR calibration, and general interval coverage are unsolved release requirements.
+Exact enumeration and one repeated rare-tail synthetic scenario have been checked. One sign-conditional rare-tail scenario was also compared with GSEApy and PyFgsea. R fgsea comparison, GSEA FDR calibration, and general interval coverage remain release requirements.

@@ -19,7 +19,7 @@ Raw measurements are in [linux-x86_64-synthetic.json](../benchmarks/linux-x86_64
 
 The four-worker/one-worker library speed ratios were 3.36 for ORA and 2.47 for simple GSEA. ORA peak RSS increased by about 73 percent. The ORA index contained 2,842,908 bytes. Single-worker configuration medians were 192.34 ms to build from already generated IDs and memberships, 4.03 ms to save, and 3.79 ms to reopen. The benchmark independently checked 2,560 ORA overlaps per run using a HashSet. This ORA workload uses a full catalog universe and mostly sparse gene sets. It does not measure the AVX2/NEON bitmap crossover.
 
-Simple GSEA used set sizes 16–95, exponent 1, seed 0, and 1,000 size-matched draws per effective size. No row was unresolved. Separate tests compare sparse ES, NES, and leading edges with independent oracles. No external reference tool's ES, NES, timing, or RSS was measured in these runs.
+Simple GSEA used set sizes 16–95, exponent 1, seed 0, and 1,000 size-matched draws per effective size. No row was unresolved. Separate tests compare sparse ES, NES, and leading edges with independent oracles. External reference measurements use a separate, smaller fixture below.
 
 ## Multilevel rare-tail check
 
@@ -31,4 +31,26 @@ The 32-seed calibration took 131.31 ms in the estimation loop, with GNU time rec
 
 ## External comparisons
 
-[SciPy 1.16.3](STATISTICAL_VALIDATION.md) served as a correctness oracle for ORA. No competitor performance or memory ratio was measured. Real biological results, competitor versions for timed cases, cold-cache timings, allocation counts, hardware counters, and disk bandwidth remain unmeasured.
+[SciPy 1.16.3](STATISTICAL_VALIDATION.md) served as a correctness oracle for ORA. No competitor performance or memory ratio was measured at representative scale. Real biological results, competitor versions for timed cases, cold-cache timings, allocation counts, hardware counters, and disk bandwidth remain unmeasured.
+
+## Pinned yeast GO positive control
+
+The GO release dated August 5, 2026 contributed 48,340 ontology terms and 142,056 GAF rows. The public CLI imported 8,210 annotated GO terms spanning 7,096 eligible SGD keys. Build took 0.568 s, including CLI start, annotation read, compilation, and snapshot publication. A separate GNU time import recorded 0.60 s wall time and 150,616 KiB peak RSS.
+
+Using a declared annotated background and 132 ribosomal-symbol genes as the foreground, ORA tested 2,609 projected terms in 0.206 s, including database reopen, statistical work, and JSON output. Fifty crossed BH 0.05. Cytosolic ribosome GO:0022626 contained all 132 foreground genes. This is a positive control selected using ribosomal gene nomenclature. It does not estimate pathway significance from expression data. Independent Python traversal verified three projected memberships and exact integer tails for the two among them meeting the size limits.
+
+Use [the GO archive](https://release.geneontology.org/2026-08-05/) with the checksums in [the recorded result](../benchmarks/yeast-go-2026-08-05.json). The [offline validation tool](../tools/validate_go_release.py) accepts the previously acquired `go-basic.obo` and `YEAST-mod.gaf.gz`. No GO files are distributed with this repository.
+
+## Reactome 98 human positive control
+
+The provider's NCBI mapping produced 2,337 pathways and 11,492 human gene identifiers. Compilation took 0.112 s and the index occupied 693,735 bytes. A separate GNU time build recorded 0.11 s and 10,624 KiB peak RSS. With 59 known members of R-HSA-72702 as the foreground, ORA tested 1,226 terms in 0.023 s, including index reopen and JSON output. The check verified pathway membership and exact integer tails for three reference terms.
+
+Since the foreground is a known pathway, this measures mapping and statistical mechanics rather than biological discovery. The resource checksum and raw result are in [the Reactome 98 validation](../benchmarks/reactome-98.json). The [offline validator](../tools/validate_reactome_release.py) accepts the local release mapping. The archive was acquired while the Reactome version endpoint returned 98 before and after download. [Reactome downloads](https://reactome.org/download-data)
+
+## External GSEA fixture
+
+GSEApy 1.3.2 and PyFgsea 0.2.0 were compared with the same 200-gene ranking and three weighted sets of size 14 or 16. The maximum absolute ES difference was 1.11e-16, the maximum absolute NES difference was 0.00934, and the maximum absolute nominal p difference was 0.01064. GSEApy's leading-edge list matched all three native rows. PyFgsea selected its simple estimator for these rows and did not expose leading-edge lists through the checked output.
+
+A single comparison recorded 19.8 ms for the native CLI, 184.5 ms for the GSEApy call, and 21.3 ms for the PyFgsea call. The native time includes subprocess startup and file access, and Python import and fixture preparation are outside the competitor timings. PyFgsea used a smaller NES null sample. These measurements do not establish performance ratios at equivalent accuracy. RSS was unmeasured in this fixture.
+
+On a 24-gene unweighted rare-event example, the exact sign-conditional p-value was 0.00020024. The native multilevel estimate was 0.00016205, compared with 0.00022846 from GSEApy and 0.00008935 from PyFgsea using different seeds. See [raw comparator measurements](../benchmarks/gsea-comparators.json) and the [reproduction script](../tools/validate_gsea_comparators.py).

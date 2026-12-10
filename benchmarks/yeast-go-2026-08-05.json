@@ -1,0 +1,36 @@
+{
+  "background": "genes with positive non-ND annotations in the pinned yeast GAF",
+  "build_process_seconds": 0.5680148570008896,
+  "collections": {
+    "go-bp": 4506,
+    "go-cc": 1043,
+    "go-mf": 2661
+  },
+  "database_bytes": 39356678,
+  "first_result": {
+    "adjusted_p": 4.6710251859523065e-238,
+    "collection": "go-cc",
+    "id": "GO:0022626",
+    "name": "cytosolic ribosome",
+    "overlap": 132
+  },
+  "foreground": "annotated yeast genes with symbols matching RP[LS] followed by a number and optional A or B",
+  "foreground_size": 132,
+  "ontology_terms": 48340,
+  "ora_process_seconds": 0.20564010300040536,
+  "release": "2026-08-05",
+  "resource_sha256": {
+    "gaf": "bea6d4453bb47db293d9103b73866801fe8e341975e5f8b5f3ca42053098d089",
+    "obo": "b08d45b268b8c24ccb2513dbbbc7d4df9f6521c099b413f79eb31e06e0fa3bcc"
+  },
+  "significant_terms": 50,
+  "species": "Saccharomyces cerevisiae",
+  "taxonomy_id": 559292,
+  "tested_genes": 7096,
+  "tested_terms": 2609,
+  "validated_propagated_terms": {
+    "GO:0002181": 207,
+    "GO:0003735": 238,
+    "GO:0005737": 5133
+  }
+}

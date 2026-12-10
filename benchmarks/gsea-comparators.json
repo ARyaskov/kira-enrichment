@@ -1,0 +1,118 @@
+{
+  "gseapy_version": "1.3.2",
+  "multilevel": {
+    "estimated_p": [
+      0.00016204621293436374,
+      0.00022845732037529446,
+      8.93493561894399e-05
+    ],
+    "estimates_order": [
+      "kira-enrichment",
+      "GSEApy",
+      "PyFgsea"
+    ],
+    "exact_positive_tail_probability": 0.00020024028834601522,
+    "gene_set_size": 4,
+    "native_evaluations": 75013,
+    "native_log_probability_standard_error": 0.1717927477505825,
+    "ranking_size": 24,
+    "seed_order": [
+      7,
+      19,
+      31
+    ],
+    "weight": 0
+  },
+  "pyfgsea_version": "0.2.0",
+  "weighted_simple": {
+    "comparisons": [
+      {
+        "es": [
+          -0.47354336790995366,
+          -0.47354336790995366,
+          -0.4735433679099537
+        ],
+        "gseapy_leading_edge_agreement": true,
+        "id": "DownMixed",
+        "leading_edge_size": 8,
+        "nes": [
+          -1.53126433231364,
+          -1.5260521083496936,
+          -1.5219294673839192
+        ],
+        "nominal_p": [
+          0.049073610415623435,
+          0.05231914679545226,
+          0.047147147147147156
+        ],
+        "pyfgsea_estimator": "aligned expected log-error selected the simple estimator"
+      },
+      {
+        "es": [
+          0.24483735996760697,
+          0.24483735996760697,
+          0.24483735996760697
+        ],
+        "gseapy_leading_edge_agreement": true,
+        "id": "Spread",
+        "leading_edge_size": 3,
+        "nes": [
+          0.7629094343752385,
+          0.7642158707219837,
+          0.7568552722072808
+        ],
+        "nominal_p": [
+          0.7903711133400201,
+          0.7819,
+          0.7797383029341792
+        ],
+        "pyfgsea_estimator": "aligned expected log-error selected the simple estimator"
+      },
+      {
+        "es": [
+          0.5112919576481189,
+          0.511291957648119,
+          0.511291957648119
+        ],
+        "gseapy_leading_edge_agreement": true,
+        "id": "UpMixed",
+        "leading_edge_size": 9,
+        "nes": [
+          1.6586062036857687,
+          1.6642241323276414,
+          1.6670845370098952
+        ],
+        "nominal_p": [
+          0.021971437131728753,
+          0.022963258785942492,
+          0.02286341853035144
+        ],
+        "pyfgsea_estimator": "aligned expected log-error selected the simple estimator"
+      }
+    ],
+    "effective_set_sizes": [
+      16,
+      16,
+      14
+    ],
+    "estimates_order": [
+      "kira-enrichment",
+      "GSEApy",
+      "PyFgsea"
+    ],
+    "permutations_per_size": 20000,
+    "pyfgsea_nes_draws_per_size": 5000,
+    "ranking_size": 200,
+    "runtime_seconds": [
+      0.019822530999590526,
+      0.18454876500072714,
+      0.02132155999970564
+    ],
+    "seed_order": [
+      31,
+      13,
+      91
+    ],
+    "weight": 1
+  }
+}

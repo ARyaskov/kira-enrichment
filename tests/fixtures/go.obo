@@ -17,3 +17,10 @@ is_a: GO:9000001 ! Root process
 id: GO:9000004
 name: Unrelated process
 namespace: biological_process
+
+[Term]
+id: GO:9000005
+name: Obsolete process
+namespace: biological_process
+is_obsolete: true
+consider: GO:900000

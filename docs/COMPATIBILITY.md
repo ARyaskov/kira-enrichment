@@ -10,4 +10,4 @@ The native CLI supports functions analogous to overrepresentation, identifier tr
 | fgseaSimple and preranked GSEApy | `gsea-simple` | Ranking, ties, weight, sign convention, permutation resolution, and NES denominator. |
 | fgseaMultilevel | `gsea-multilevel` | The native SMC algorithm has different diagnostics and requires independent external calibration. |
 
-Biological datasets and package-by-package compatibility remain unverified. The engine does not support phenotype-based GSEA, GO topology-adjusted tests, or pooled empirical GSEA FDR in this build.
+The GO and Reactome positive controls use pinned reference data, and small fixtures compare against SciPy, GSEApy, and PyFgsea. Broad biological and package-by-package compatibility remain unverified. The engine does not support phenotype-based GSEA, GO topology-adjusted tests, or pooled empirical GSEA FDR in this build.

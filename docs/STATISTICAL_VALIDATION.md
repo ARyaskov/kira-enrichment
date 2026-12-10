@@ -1,6 +1,6 @@
 # Statistical validation
 
-The Rust test suite uses exact combinatorial mass sums for all margins through population 13, an extreme log-probability case, and a known BH family. The CLI differential harness evaluates greater, less, and two-sided tests with independently computed integer mass sums and SciPy 1.16.3. It checks true testing-family membership, unannotated universe handling, overlaps, odds ratios, and BH.
+The Rust test suite uses exact combinatorial mass sums for all margins through population 13, an extreme log-probability case, and a known BH family. The CLI differential harness evaluates greater, less, and two-sided tests with independently computed integer mass sums and SciPy 1.16.3 and 1.18.1, with identical aggregate metrics. It checks true testing-family membership, unannotated universe handling, overlaps, odds ratios, and BH.
 
 | Check | Observed result |
 | --- | --- |
@@ -11,8 +11,14 @@ The Rust test suite uses exact combinatorial mass sums for all margins through p
 | Maximum absolute disagreement with integer-oracle log BH | 1.1369e-12 |
 | Underflowed probabilities retaining finite log probabilities | 4 |
 
-See the [machine-readable result](../benchmarks/scipy-fisher.json) and [public-path harness](../tools/validate_fisher.py). Those are fixture tolerances and observations, with no cross-platform numerical guarantee.
+See the [SciPy 1.16.3 result](../benchmarks/scipy-fisher.json), [SciPy 1.18.1 result](../benchmarks/scipy-fisher-1.18.1.json), and the [public-path harness](../tools/validate_fisher.py). Those are fixture tolerances and observations, with no cross-platform numerical guarantee.
 
 GSEA independently tests the sparse extrema against full rank walks for 2,040 score comparisons, checks signed permutation p-values and NES on a small enumerated distribution, and verifies positive and negative leading edges. A rare-event test and a 32-seed fixture compare multilevel estimates with exact enumeration. See [measurements](BENCHMARKS.md).
 
-The cohort excludes real biological release benchmarks and external GSEA implementations. Workflow-level empirical FDR, power, pathway sensitivity, cross-platform tolerance, and biological interpretation reproducibility remain open validation tasks.
+The pinned yeast GO and human Reactome controls independently validate membership and exact ORA tails. Three weighted synthetic pathways agree with GSEApy and PyFgsea for ES, with GSEApy leading edges identical. A rare-tail comparison against both tools also uses an independent exact score-walk enumeration. See [comparator results](../benchmarks/gsea-comparators.json).
+
+## ORA FDR calibration
+
+At nominal BH 0.05, 128 seeded foregrounds against 60 correlated true nulls had empirical FDR 0.0156 (Monte Carlo standard error 0.0110). A second scenario combined 10 planted overrepresented terms with 60 conservatively depleted terms. It measured empirical FDR 0.00213 (standard error 0.00122) and empirical power 1.00. No numerical failures were observed in the 16,640 result rows. These synthetic cases check specific behaviors and do not establish FDR control in observational biological datasets. See [simulation outputs](../benchmarks/ora-calibration.json).
+
+Broader GSEA FDR and power, pathway sensitivity, cross-platform tolerance, and biological interpretation reproducibility remain open validation tasks.

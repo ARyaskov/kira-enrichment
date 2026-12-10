@@ -351,7 +351,7 @@ fn go_database_reopens_with_propagated_evidence_and_graph() {
         "--output",
         "go.kenrich",
     ]);
-    assert_eq!(output["ontology_terms"], 3);
+    assert_eq!(output["ontology_terms"], 4);
     assert_eq!(output["gene_count"], 1);
     assert_eq!(
         w.json(&["ancestors", "--db", "go.kenrich", "GO:9000003"]),

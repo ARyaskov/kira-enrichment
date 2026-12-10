@@ -1,5 +1,5 @@
 !gaf-version: 2.2
-FIX	g1	g1	involved_in	GO:9000003	PMID:1	EXP		P			protein	taxon:9606	20261210	FIX		FIX:g1-1
+FIX	g1	g1	involved_in	GO:9000003	PMID:1	EXP		P			protein	NCBITaxon:9606	20261210	FIX		FIX:g1-1
 FIX	g2	g2	NOT|involved_in	GO:9000002	PMID:1	EXP		P			protein	taxon:9606	20261210	FIX		FIX:g2-1
 FIX	g3	g3	involved_in	GO:9000002	PMID:1	EXP		P			protein	taxon:10090	20261210	FIX		FIX:g3-1
 FIX	g4	g4	involved_in	GO:9000002	PMID:1	IEA		P			protein	taxon:9606	20261210	FIX		FIX:g4-1

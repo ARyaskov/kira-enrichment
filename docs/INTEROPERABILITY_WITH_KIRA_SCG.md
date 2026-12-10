@@ -1,6 +1,6 @@
 # Interoperability with kira-scg
 
-The following upstream contract was inspected in the local `kira-scg` checkout at `3b7c934590958acc74d05f096b292464267be9c5`, package version 0.2.0. Live remote freshness was not verified. The source references are `src/commands/markers.rs`, `src/markers.rs`, `src/cli.rs`, `src/de/welch.rs`, `src/de/wilcoxon.rs`, and `docs/MARKERS.md`.
+The following upstream contract was inspected in the local `kira-scg` checkout at `3b7c934590958acc74d05f096b292464267be9c5`, package version 0.2.0. The public default branch matched this revision during validation on December 10, 2026. The source references are `src/commands/markers.rs`, `src/markers.rs`, `src/cli.rs`, `src/de/welch.rs`, `src/de/wilcoxon.rs`, and `docs/MARKERS.md`.
 
 ## Marker output
 

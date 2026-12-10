@@ -596,7 +596,15 @@ fn reference(value: &str) -> &str {
 
 fn parse_term_field(term: &mut OntologyTerm, tag: &str, value: &str, row: usize) -> Result<()> {
     match tag {
-        "id" | "alt_id" | "replaced_by" | "consider" | "is_a" => {
+        "consider" => {
+            // Advisory cross-references are retained verbatim and never used for remapping.
+            let id = reference(value);
+            if !valid_id(id) {
+                return Err(row_error("OBO", row, "invalid consider reference"));
+            }
+            term.consider.push(id.to_owned());
+        }
+        "id" | "alt_id" | "replaced_by" | "is_a" => {
             let id = reference(value);
             if !go_id(id) {
                 return Err(row_error("OBO", row, format!("invalid {tag} identifier")));
@@ -607,7 +615,6 @@ fn parse_term_field(term: &mut OntologyTerm, tag: &str, value: &str, row: usize)
                 "id" => return Err(row_error("OBO", row, "repeated term identifier")),
                 "alt_id" => term.alternative_ids.push(id),
                 "replaced_by" => term.replacements.push(id),
-                "consider" => term.consider.push(id),
                 _ => term.relationships.push(("is_a".into(), id)),
             }
         }
@@ -695,11 +702,8 @@ impl Ontology {
             {
                 return Err(invalid(format!("incomplete GO term {:?}", term.id)));
             }
-            if term
-                .replacements
-                .iter()
-                .chain(&term.consider)
-                .any(|id| !go_id(id))
+            if term.replacements.iter().any(|id| !go_id(id))
+                || term.consider.iter().any(|id| !valid_id(id))
                 || term.relationships.iter().any(|(relation, target)| {
                     !valid_id(relation)
                         || !valid_id(target)
@@ -980,6 +984,7 @@ fn gaf_taxon(field: &str) -> Option<u32> {
     let parse = |value: &str| {
         value
             .strip_prefix("taxon:")
+            .or_else(|| value.strip_prefix("NCBITaxon:"))
             .and_then(|id| id.parse::<u32>().ok())
             .filter(|&taxon| taxon != 0)
     };

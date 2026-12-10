@@ -1,6 +1,6 @@
 # KIRA integration
 
-This document records evidence from local sibling checkouts inspected during development. The recorded revisions are checkout `HEAD` values. The local `origin/HEAD` pointers identified the indicated default branches, but live remote heads could not be verified because the restricted environment returned no data for `git ls-remote`. They should not be assumed to be the latest upstream revisions. No upstream repository was modified.
+This document records evidence from local sibling checkouts, cached releases, and public default branches inspected on December 10, 2026. Local revisions identify code inspected in detail. Live HEADs below distinguish newer public revisions. No upstream repository was modified.
 
 ## Inspected local checkouts
 
@@ -24,7 +24,22 @@ The following published crate sources were inspected from the local Cargo regist
 | `kira_kv_engine` | 0.12.0 | `7b9b906b3f3fc62a2c6868385033ceb96ec04375` | Exposes indexed storage, hashed backends, exact membership mode, PGM indexes, Elias-Fano, and hybrid indexes. The enrichment dictionary uses a sorted canonical index and exact string postings until a comparable open-world workload demonstrates a benefit. |
 | `kira-shared-sc-cache` | 0.2.1 | `73250fa9fca3d0b5fc383035f55dd342497ff676` | Exposes expression and organelle cache formats. Gene-list enrichment has no expression cache dependency. |
 
-No local source was located for `kira-organelle`, `kira-microenvironment`, `kira-spliceqc`, `kira-count`, `kira-de`, and `kira-genesets`. Their current APIs and default branches remain unverified.
+## Live upstream revisions
+
+Public HEAD matched the local revision for kira-scg, kira-biodata-manager, kira-reference, kira-scio, kira-spatial, kira-atac, and kira-junctions. The public kira-simd HEAD matched the cached 0.1.0 crate revision. Public queries for kira-de and kira-genesets did not find repositories.
+
+| Repository | Current branch and revision | Manifest and API evidence |
+| --- | --- | --- |
+| kira_kv_engine | `dev`, `0b27a4cbcd716c4805af39e609f0a3f86c10267b` | 0.13.2. Public modules include `ExactU64Index`, PhastR, PGM, and hybrid and membership policies. Test exact canonical string membership before reuse. |
+| kira-matrix | `main`, `45e042d3ad4c77ac1c845b5445f2a99d53de6e3d9736801b3f4d086edc74e75f` | The current public checkout contains README and license only. CSR and sparse operations in the local revision are unverified as public upstream dependencies. |
+| kira-shared-sc-cache | `main`, `e2ad2d043438e695484c3626bd2311f9c7fc5230` | 0.3.0. Public cache APIs include expression, organelle, block, CRC64, and string-table views. |
+| kira-organelle | `main`, `64a6e4ad96e0ab6e929c1a9eef21dc71840fcb27` | 0.3.0. Documents normalized organelle values and per-cell reports. An enrichment input needs eligible genes and an explicit selection or contrast. |
+| kira-microenvironment | `main`, `1ccb40c6a910bb8e3b1155d0609f96cb1d943d1a` | 0.2.0. Documents edges, group strengths, and leading ligand-receptor pairs. Derived gene lists need an explicit entity-to-gene extraction and background. |
+| kira-spliceqc | `main`, `8fc91bcb9cbba8508ab009edb677b1df7aaec9a4` | 0.5.0. Exports per-cell QC, panel coverage, and summary reports. Junction-level use needs explicit feature-to-gene resolution. |
+| kira-count | `main`, `f2dbd58c42c7018c88ea52273b2882c0e44c48e47029bbe9ad436efba3ebba1c` | 0.1.0. Its public modules include feature counting, annotation, and compatibility outputs. It can supply counts to an upstream contrast workflow rather than infer enrichment eligibility by itself. |
+| kira-bio-tools | `dev`, `5726aa313d1027cbb3afa4eac267b69b87a74f49` | 0.11.0. Publishes variant, alignment, annotation, and BGZF modules and declares kira_kv_engine 0.12.0. Variant-to-gene correspondence requires a separately defined mapping. |
+
+Live inspection of nonlocal sources was scoped to manifests, public entry points, and documented outputs. Their test suites and benchmarks were not run.
 
 ## Resource acquisition and provenance
 

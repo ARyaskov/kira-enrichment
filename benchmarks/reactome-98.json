@@ -1,0 +1,22 @@
+{
+  "background": "human genes present in the pinned Reactome NCBI membership file",
+  "build_process_seconds": 0.1124542620000284,
+  "database_bytes": 693735,
+  "foreground": "members of R-HSA-72702, selected as a mapping positive control",
+  "foreground_size": 59,
+  "ora_process_seconds": 0.022826631999123492,
+  "release": "98",
+  "resource_sha256": "f5d03a55946b4ecee0b3f13a98892f6f0cc8b3d145a1b94666aa7044e94638c2",
+  "significant_terms": 30,
+  "species": "Homo sapiens",
+  "target_adjusted_p": 5.39439932720158e-157,
+  "target_overlap": 59,
+  "tested_terms": 1226,
+  "total_gene_sets": 2337,
+  "universe_size": 11492,
+  "validated_memberships": {
+    "R-HSA-5368286": 87,
+    "R-HSA-72702": 59,
+    "R-HSA-72706": 113
+  }
+}

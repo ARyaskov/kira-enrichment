@@ -83,6 +83,6 @@ The example explicitly chooses the entire fixture catalog as background. Product
 
 ## Validation and status
 
-See [benchmark measurements](docs/BENCHMARKS.md), [statistical validation](docs/STATISTICAL_VALIDATION.md), and the [engineering report](docs/ENGINEERING_REPORT.md). This development baseline has synthetic oracle and interoperability checks. Published biological data validation, external tool compatibility, native aarch64 execution, and hosted release verification remain outstanding.
+See [benchmark measurements](docs/BENCHMARKS.md), [statistical validation](docs/STATISTICAL_VALIDATION.md), and the [engineering report](docs/ENGINEERING_REPORT.md). This development baseline has synthetic oracle and interoperability checks and a pinned yeast GO positive control. Broader published data validation, external tool compatibility, native aarch64 execution, and hosted release verification remain outstanding.
 
 The project source is MIT-licensed. Third-party knowledge remains subject to provider terms even when encoded into a compiled database.

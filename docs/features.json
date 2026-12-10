@@ -5,8 +5,9 @@
     "species_scoped_exact_mapping": "implemented",
     "explicit_universe": "implemented",
     "custom_gmt_gmx_term2gene": "implemented",
-    "go_obo_gaf22_and_evidence_filters": "synthetic_verified",
-    "reactome_and_kegg_local_import": "synthetic_verified",
+    "go_obo_gaf22_and_evidence_filters": "yeast_release_and_synthetic_verified",
+    "reactome_local_import": "reactome_98_and_synthetic_verified",
+    "kegg_local_import": "synthetic_verified",
     "database_owned_snapshot": "implemented",
     "database_memory_mapping": "unimplemented",
     "exact_ora_and_multiplicity": "independent_cli_oracle_verified",
@@ -22,10 +23,10 @@
     "linux_aarch64_neon": "compile_verified",
     "windows_and_macos": "workflow_configured_unverified",
     "hosted_release": "gated_unverified",
-    "crates_io_publish_dry_run": "blocked_by_registry_dns",
+    "crates_io_publish_dry_run": "release_verified",
     "competitor_biological_benchmarks": "unmeasured",
-    "external_statistical_compatibility": "unverified",
-    "fdr_calibration": "unverified",
-    "security_and_fuzz_validation": "dependency_policy_only"
+    "external_statistical_compatibility": "scipy_gseapy_and_pyfgsea_fixtures_verified",
+    "fdr_calibration": "two_synthetic_ora_scenarios_verified",
+    "security_and_fuzz_validation": "fresh_dependency_audits_passed_fuzz_pending"
   }
 }
