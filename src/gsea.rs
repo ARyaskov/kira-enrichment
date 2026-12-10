@@ -1,0 +1,1246 @@
+//! Weighted preranked gene set enrichment under a size-matched competitive null.
+
+use std::cmp::Ordering;
+use std::collections::{BTreeMap, HashSet};
+use std::fmt;
+
+use crate::stats::{Adjustment, adjust};
+use crate::{Database, Error, GeneId, Result};
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum GseaMethod {
+    Simple,
+    Multilevel,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum ScoreType {
+    #[default]
+    Standard,
+    Positive,
+    Negative,
+}
+
+/// Multilevel uses an independent adaptive pilot and fixed-level sequential
+/// Monte Carlo replicates. Results carry a separate status and uncertainty.
+#[derive(Clone, Debug)]
+pub struct GseaOptions {
+    pub min_size: usize,
+    pub max_size: usize,
+    pub weight: f64,
+    pub permutations: usize,
+    pub seed: u64,
+    pub collections: Vec<String>,
+    pub adjustment: Adjustment,
+    pub method: GseaMethod,
+    pub score_type: ScoreType,
+    pub threads: usize,
+    /// Budget for estimated aggregate private null sampling scratch.
+    pub max_workspace_bytes: usize,
+    pub multilevel: MultilevelOptions,
+}
+
+impl Default for GseaOptions {
+    fn default() -> Self {
+        Self {
+            min_size: 1,
+            max_size: 500,
+            weight: 1.0,
+            permutations: 1_000,
+            seed: 0,
+            collections: Vec::new(),
+            adjustment: Adjustment::Bh,
+            method: GseaMethod::Simple,
+            score_type: ScoreType::Standard,
+            threads: 1,
+            max_workspace_bytes: 512 * 1024 * 1024,
+            multilevel: MultilevelOptions::default(),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct MultilevelOptions {
+    /// Population size for the pilot and each fixed-level replicate.
+    pub particles: usize,
+    /// Number of independent fixed-level replicates.
+    pub replicates: usize,
+    /// Symmetric single-gene swaps per particle at each level.
+    pub moves: usize,
+    pub max_levels: usize,
+    /// Bound on scoring evaluations per tested gene set.
+    pub max_evaluations: usize,
+    /// Bound on particle memberships per tested gene set.
+    pub max_particle_memberships: usize,
+}
+
+impl Default for MultilevelOptions {
+    fn default() -> Self {
+        Self {
+            particles: 128,
+            replicates: 8,
+            moves: 12,
+            max_levels: 32,
+            max_evaluations: 2_000_000,
+            max_particle_memberships: 8_000_000,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum GseaStatus {
+    Simple,
+    PermutationResolutionLimit,
+    Multilevel,
+    NoScoreDirection,
+    InsufficientNullTail,
+    MultilevelBudget,
+    MultilevelPilotStalled,
+    MultilevelUncertain,
+}
+
+impl fmt::Display for GseaStatus {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Simple => "simple",
+            Self::PermutationResolutionLimit => "permutation_resolution_limit",
+            Self::Multilevel => "multilevel",
+            Self::NoScoreDirection => "no_score_direction",
+            Self::InsufficientNullTail => "insufficient_null_tail",
+            Self::MultilevelBudget => "multilevel_budget",
+            Self::MultilevelPilotStalled => "multilevel_pilot_stalled",
+            Self::MultilevelUncertain => "multilevel_uncertain",
+        })
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct LeadingEdgeGene {
+    pub id: GeneId,
+    /// One-based position in the sorted ranking.
+    pub rank: usize,
+    pub score: f64,
+    /// Positive increment of the running sum.
+    pub contribution: f64,
+}
+
+#[derive(Clone, Debug)]
+pub struct GseaResult {
+    pub id: String,
+    pub collection: String,
+    pub original_size: usize,
+    pub effective_size: usize,
+    pub ranking_size: usize,
+    pub es: f64,
+    pub nes: Option<f64>,
+    pub normalization_denominator: Option<f64>,
+    pub p_value: Option<f64>,
+    pub log_p_value: Option<f64>,
+    pub adjusted_p: Option<f64>,
+    /// Preserves an adjusted probability below the representable f64 range.
+    pub log_adjusted_p: Option<f64>,
+    pub leading_edge: Vec<GeneId>,
+    pub leading_edge_details: Vec<LeadingEdgeGene>,
+    pub permutations: usize,
+    pub tail_samples: usize,
+    pub extreme_samples: usize,
+    /// Standard error on the probability scale.
+    pub monte_carlo_se: Option<f64>,
+    /// Delta-method standard error on the natural-log probability scale.
+    pub log_monte_carlo_se: Option<f64>,
+    /// One-sided 95% upper bound on a zero-exceedance conditional probability.
+    pub zero_exceedance_upper_bound: Option<f64>,
+    pub levels: usize,
+    pub evaluations: usize,
+    /// The estimate was shared with an equally extreme set of the same size and direction.
+    pub reused_multilevel_estimate: bool,
+    pub tied_adjacent_ranks: usize,
+    /// All hits had statistic zero with a positive exponent, so uniform hit weights were used.
+    pub zero_weight_fallback: bool,
+    pub status: GseaStatus,
+}
+
+/// Analyze exactly the declared eligible genes. The ranking must contain each
+/// universe member once and every supplied statistic must be finite.
+pub fn gsea(
+    db: &Database,
+    ranking: &[(GeneId, f64)],
+    universe: &[GeneId],
+    options: &GseaOptions,
+) -> Result<Vec<GseaResult>> {
+    crate::hardware::check()?;
+    validate_options(options)?;
+    for collection in &options.collections {
+        if !db.sets().iter().any(|set| &set.collection == collection) {
+            return Err(Error::Invalid(format!(
+                "unknown GSEA collection {collection:?}"
+            )));
+        }
+    }
+    let ranking = Ranking::new(db.gene_count(), ranking, universe, options.weight)?;
+    let mut by_size: BTreeMap<usize, Vec<GseaResult>> = BTreeMap::new();
+
+    for set in db.sets() {
+        if !options.collections.is_empty() && !options.collections.contains(&set.collection) {
+            continue;
+        }
+        let mut hits: Vec<_> = set
+            .members
+            .iter()
+            .filter_map(|&gene| ranking.position(gene))
+            .collect();
+        if !(options.min_size..=options.max_size).contains(&hits.len())
+            || hits.len() == ranking.genes.len()
+        {
+            continue;
+        }
+        hits.sort_unstable();
+        let score = ranking.score(&hits, options.score_type);
+        let edges = score
+            .edge
+            .iter(&hits)
+            .map(|position| LeadingEdgeGene {
+                id: ranking.genes[position].0,
+                rank: position + 1,
+                score: ranking.genes[position].1,
+                contribution: score.weights.at(&ranking, position) / score.total_weight,
+            })
+            .collect::<Vec<_>>();
+        by_size.entry(hits.len()).or_default().push(GseaResult {
+            id: set.id.clone(),
+            collection: set.collection.clone(),
+            original_size: set.members.len(),
+            effective_size: hits.len(),
+            ranking_size: ranking.genes.len(),
+            es: score.es,
+            nes: None,
+            normalization_denominator: None,
+            p_value: None,
+            log_p_value: None,
+            adjusted_p: None,
+            log_adjusted_p: None,
+            leading_edge: edges.iter().map(|edge| edge.id).collect(),
+            leading_edge_details: edges,
+            permutations: options.permutations,
+            tail_samples: 0,
+            extreme_samples: 0,
+            monte_carlo_se: None,
+            log_monte_carlo_se: None,
+            zero_exceedance_upper_bound: None,
+            levels: 0,
+            evaluations: 0,
+            reused_multilevel_estimate: false,
+            tied_adjacent_ranks: ranking.ties,
+            zero_weight_fallback: score.weights == Weights::Uniform && options.weight != 0.0,
+            status: GseaStatus::NoScoreDirection,
+        });
+    }
+
+    let mut groups: Vec<_> = by_size.into_iter().collect();
+    let workers = options.threads.min(groups.len());
+    if let Some((max_size, _)) = groups.last() {
+        let size = *max_size;
+        // Estimate retained null scores, Floyd sampler entries, and (when eligible)
+        // both generations of splitting particles. Shared ranking and result storage
+        // have separate lifetimes and are outside this scratch budget.
+        let mut bytes_per_worker = 64_usize
+            .saturating_mul(1024)
+            .saturating_add(options.permutations.saturating_mul(8))
+            .saturating_add(size.saturating_mul(40));
+        if options.method == GseaMethod::Multilevel {
+            let particle_memberships = size
+                .saturating_mul(options.multilevel.particles)
+                .saturating_mul(2)
+                .min(options.multilevel.max_particle_memberships);
+            bytes_per_worker = bytes_per_worker
+                .saturating_add(particle_memberships.saturating_mul(8))
+                .saturating_add(options.multilevel.particles.saturating_mul(64));
+        }
+        if bytes_per_worker.saturating_mul(workers) > options.max_workspace_bytes {
+            return Err(Error::Invalid("estimated GSEA null workspace exceeds the configured memory limit; reduce threads or permutations or raise the limit".into()));
+        }
+    }
+    if workers <= 1 {
+        infer_groups(&ranking, options, &mut groups)?;
+    } else {
+        let chunk_size = groups.len().div_ceil(workers);
+        std::thread::scope(|scope| -> Result<()> {
+            let mut pending = Vec::new();
+            for batch in groups.chunks_mut(chunk_size) {
+                let ranking = &ranking;
+                pending.push(
+                    std::thread::Builder::new()
+                        .spawn_scoped(scope, move || infer_groups(ranking, options, batch))?,
+                );
+            }
+            for worker in pending {
+                worker
+                    .join()
+                    .map_err(|_| Error::Invalid("GSEA worker panicked".into()))??;
+            }
+            Ok(())
+        })?;
+    }
+    let mut results: Vec<_> = groups.into_iter().flat_map(|(_, rows)| rows).collect();
+    // Keep unreported hypotheses in the selected family with a neutral rank.
+    let mut family: Vec<_> = results
+        .iter()
+        .map(|result| result.log_p_value.unwrap_or(0.0))
+        .collect();
+    adjust(&mut family, options.adjustment)?;
+    for (result, adjusted) in results.iter_mut().zip(family) {
+        result.log_adjusted_p = result.log_p_value.map(|_| adjusted);
+        result.adjusted_p = result.log_adjusted_p.map(f64::exp).filter(|&p| p > 0.0);
+    }
+    results.sort_by(|left, right| {
+        left.collection
+            .cmp(&right.collection)
+            .then_with(|| left.id.cmp(&right.id))
+    });
+    Ok(results)
+}
+
+fn infer_groups(
+    ranking: &Ranking,
+    options: &GseaOptions,
+    groups: &mut [(usize, Vec<GseaResult>)],
+) -> Result<()> {
+    let mut sampler = Sampler::default();
+    for (size, results) in groups {
+        let size = *size;
+        // Any call reuses only its own size-matched null. The stream depends on
+        // the ranking identity, scoring convention, seed and algorithm revision.
+        let seed =
+            mix(options.seed ^ ranking.identity ^ mix(size as u64) ^ options.score_type as u64);
+        let mut rng = Rng(seed);
+        let mut scores = Vec::new();
+        scores
+            .try_reserve_exact(options.permutations)
+            .map_err(|_| Error::Invalid("could not allocate GSEA permutation scores".into()))?;
+        for _ in 0..options.permutations {
+            let hits = sampler.sample(ranking.genes.len(), size, &mut rng);
+            scores.push(ranking.score(hits, options.score_type).es);
+        }
+        scores.sort_unstable_by(f64::total_cmp);
+        let null = Null::new(&scores, options.score_type);
+        let mut estimates = BTreeMap::new();
+        for result in results {
+            let sign = match options.score_type {
+                ScoreType::Standard if result.es == 0.0 => continue,
+                ScoreType::Standard => result.es.signum(),
+                ScoreType::Positive => 1.0,
+                ScoreType::Negative => -1.0,
+            };
+            let (tail_count, extreme_count, denominator) = null.tail(sign, result.es);
+            result.tail_samples = tail_count;
+            result.extreme_samples = extreme_count;
+            if denominator > 0.0 {
+                result.normalization_denominator = Some(denominator);
+                result.nes = Some(result.es / denominator);
+            }
+            if tail_count == 0 {
+                result.status = GseaStatus::InsufficientNullTail;
+                continue;
+            }
+            let simple = (extreme_count + 1) as f64 / (tail_count + 1) as f64;
+            if extreme_count == 0 {
+                result.zero_exceedance_upper_bound =
+                    Some(-(0.05_f64.ln() / tail_count as f64).exp_m1());
+            }
+            if options.method == GseaMethod::Multilevel && extreme_count < 10 {
+                let key = (sign.is_sign_positive(), (sign * result.es).to_bits());
+                result.reused_multilevel_estimate = estimates.contains_key(&key);
+                let estimate = estimates.entry(key).or_insert_with(|| {
+                    multilevel(
+                        ranking,
+                        size,
+                        sign * result.es,
+                        sign,
+                        options.score_type,
+                        mix(seed ^ result.es.to_bits() ^ 0x22dc_42e9_af24_461b),
+                        options.multilevel,
+                    )
+                });
+                result.levels = estimate.levels;
+                result.evaluations = estimate.evaluations;
+                result.status = estimate.status;
+                result.log_monte_carlo_se = estimate.relative_se;
+                if let Some(log_p) = estimate.log_p {
+                    let p = log_p.exp();
+                    result.log_p_value = Some(log_p);
+                    result.p_value = (p > 0.0).then_some(p);
+                    result.monte_carlo_se = result
+                        .p_value
+                        .zip(estimate.relative_se)
+                        .map(|(p, se)| p * se);
+                }
+            } else {
+                result.status = if extreme_count == 0 {
+                    GseaStatus::PermutationResolutionLimit
+                } else {
+                    GseaStatus::Simple
+                };
+                result.p_value = Some(simple);
+                result.log_p_value = Some(simple.ln());
+                if (1..tail_count).contains(&extreme_count) {
+                    let proportion = extreme_count as f64 / tail_count as f64;
+                    result.monte_carlo_se =
+                        Some((proportion * (1.0 - proportion) / tail_count as f64).sqrt());
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+fn validate_options(options: &GseaOptions) -> Result<()> {
+    let ml = options.multilevel;
+    if options.max_workspace_bytes == 0
+        || !(1..=64).contains(&options.threads)
+        || options.min_size == 0
+        || options.max_size < options.min_size
+        || options.weight < 0.0
+        || !options.weight.is_finite()
+        || !(1..=10_000_000).contains(&options.permutations)
+        || (options.method == GseaMethod::Multilevel
+            && (!(8..=10_000).contains(&ml.particles)
+                || !(2..=100).contains(&ml.replicates)
+                || !(1..=10_000).contains(&ml.moves)
+                || !(1..=100).contains(&ml.max_levels)
+                || ml.max_evaluations == 0
+                || ml.max_particle_memberships == 0))
+    {
+        return Err(Error::Invalid("invalid GSEA execution options".into()));
+    }
+    Ok(())
+}
+
+struct Ranking {
+    genes: Vec<(GeneId, f64)>,
+    ranks: Vec<usize>,
+    weights: Vec<f64>,
+    log_abs: Vec<f64>,
+    exponent: f64,
+    ties: usize,
+    identity: u64,
+}
+
+impl Ranking {
+    fn new(
+        gene_count: usize,
+        ranking: &[(GeneId, f64)],
+        universe: &[GeneId],
+        exponent: f64,
+    ) -> Result<Self> {
+        if ranking.len() != universe.len() {
+            return Err(Error::Invalid(format!(
+                "ranking has {} rows but the explicit universe has {} genes",
+                ranking.len(),
+                universe.len()
+            )));
+        }
+        if ranking.len() < 2 {
+            return Err(Error::Invalid(
+                "GSEA requires at least two ranked genes".into(),
+            ));
+        }
+        let mut ranks = vec![usize::MAX; gene_count];
+        for &id in universe {
+            let item = ranks
+                .get_mut(id as usize)
+                .ok_or_else(|| Error::Invalid(format!("unknown GSEA universe gene {id}")))?;
+            if *item != usize::MAX {
+                return Err(Error::Invalid(format!("duplicate GSEA universe gene {id}")));
+            }
+            *item = usize::MAX - 1;
+        }
+        let mut genes = ranking.to_vec();
+        for (_, score) in &mut genes {
+            if !score.is_finite() {
+                return Err(Error::Invalid("GSEA statistics must be finite".into()));
+            }
+            if *score == 0.0 {
+                *score = 0.0;
+            }
+        }
+        genes.sort_unstable_by(|(ga, a), (gb, b)| b.total_cmp(a).then_with(|| ga.cmp(gb)));
+        if genes[0].1 == genes[genes.len() - 1].1 {
+            return Err(Error::Invalid("GSEA statistics are all identical".into()));
+        }
+        let mut identity = mix(exponent.to_bits() ^ 0x738c_6449_eedf_b870);
+        for (position, &(id, score)) in genes.iter().enumerate() {
+            let item = ranks
+                .get_mut(id as usize)
+                .ok_or_else(|| Error::Invalid(format!("unknown GSEA ranked gene {id}")))?;
+            if *item != usize::MAX - 1 {
+                return Err(Error::Invalid(format!(
+                    "GSEA ranked gene {id} is duplicated or absent from the universe"
+                )));
+            }
+            *item = position;
+            identity = mix(mix(identity ^ id as u64) ^ score.to_bits());
+        }
+        let log_abs: Vec<_> = genes.iter().map(|&(_, score)| score.abs().ln()).collect();
+        let top = log_abs.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+        let weights = log_abs
+            .iter()
+            .map(|&weight| {
+                if exponent == 0.0 {
+                    1.0
+                } else {
+                    ((weight - top) * exponent).exp()
+                }
+            })
+            .collect();
+        let ties = genes
+            .windows(2)
+            .filter(|pair| pair[0].1 == pair[1].1)
+            .count();
+        Ok(Self {
+            genes,
+            ranks,
+            weights,
+            log_abs,
+            exponent,
+            ties,
+            identity,
+        })
+    }
+
+    fn position(&self, gene: GeneId) -> Option<usize> {
+        self.ranks
+            .get(gene as usize)
+            .copied()
+            .filter(|&pos| pos < self.genes.len())
+    }
+
+    fn score(&self, hits: &[usize], score_type: ScoreType) -> Score {
+        let mut weights = Weights::Global;
+        let mut sum: f64 = hits.iter().map(|&pos| weights.at(self, pos)).sum();
+        // A single global scale can underflow for sets far below the largest
+        // ranks. Renormalize those sets independently before forming ratios.
+        if sum < f64::MIN_POSITIVE * 1024.0 {
+            let top = hits
+                .iter()
+                .map(|&pos| self.log_abs[pos])
+                .fold(f64::NEG_INFINITY, f64::max);
+            if top.is_finite() {
+                weights = Weights::Local(top);
+            } else {
+                weights = Weights::Uniform;
+            }
+            sum = hits.iter().map(|&pos| weights.at(self, pos)).sum();
+        }
+        if self.exponent == 0.0 || weights == Weights::Uniform {
+            let misses = (self.genes.len() - hits.len()) as i64;
+            let members = hits.len() as i64;
+            let mut extrema = Extrema::new(0_i64);
+            for (index, &position) in hits.iter().enumerate() {
+                let missed = (position - index) as i64 * members;
+                let bottom = index as i64 * misses - missed;
+                extrema.update(bottom, bottom + misses, index);
+            }
+            return extrema.score(score_type, (misses * members) as f64, weights, sum);
+        }
+        let misses = (self.genes.len() - hits.len()) as f64;
+        let mut cumulative = 0.0;
+        let mut extrema = Extrema::new(0.0);
+        for (index, &position) in hits.iter().enumerate() {
+            let missed = (position - index) as f64 / misses;
+            let bottom = cumulative / sum - missed;
+            cumulative += weights.at(self, position);
+            extrema.update(bottom, cumulative / sum - missed, index);
+        }
+        extrema.score(score_type, 1.0, weights, sum)
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Weights {
+    Global,
+    Local(f64),
+    Uniform,
+}
+
+impl Weights {
+    fn at(self, ranking: &Ranking, at: usize) -> f64 {
+        match self {
+            Self::Global => ranking.weights[at],
+            Self::Local(top) => ((ranking.log_abs[at] - top) * ranking.exponent).exp(),
+            Self::Uniform => 1.0,
+        }
+    }
+}
+
+struct Extrema<T> {
+    maximum: T,
+    minimum: T,
+    peak: usize,
+    trough: usize,
+}
+
+impl<T: Copy + PartialOrd + ScoreNumber> Extrema<T> {
+    fn new(zero: T) -> Self {
+        Self {
+            maximum: zero,
+            minimum: zero,
+            peak: 0,
+            trough: 0,
+        }
+    }
+
+    fn update(&mut self, bottom: T, top: T, index: usize) {
+        if top > self.maximum {
+            self.maximum = top;
+            self.peak = index;
+        }
+        if bottom < self.minimum {
+            self.minimum = bottom;
+            self.trough = index;
+        }
+    }
+
+    fn score(
+        self,
+        convention: ScoreType,
+        scale: f64,
+        weights: Weights,
+        total_weight: f64,
+    ) -> Score {
+        let max = self.maximum.value() / scale;
+        let min = self.minimum.value() / scale;
+        let (es, edge) = match convention {
+            ScoreType::Positive => (max, Edge::Prefix(self.peak)),
+            ScoreType::Negative => (min, Edge::Suffix(self.trough)),
+            ScoreType::Standard => match T::compare_magnitudes(self.maximum, self.minimum) {
+                Ordering::Greater => (max, Edge::Prefix(self.peak)),
+                Ordering::Less => (min, Edge::Suffix(self.trough)),
+                Ordering::Equal => (0.0, Edge::None),
+            },
+        };
+        Score {
+            es,
+            edge,
+            weights,
+            total_weight,
+        }
+    }
+}
+
+trait ScoreNumber {
+    fn value(self) -> f64;
+    fn compare_magnitudes(positive: Self, negative: Self) -> Ordering;
+}
+
+impl ScoreNumber for f64 {
+    fn value(self) -> f64 {
+        self
+    }
+
+    fn compare_magnitudes(positive: Self, negative: Self) -> Ordering {
+        const WEIGHTED_TIE_TOLERANCE: f64 = 32.0 * f64::EPSILON;
+        if (positive + negative).abs() <= WEIGHTED_TIE_TOLERANCE {
+            Ordering::Equal
+        } else {
+            positive.total_cmp(&-negative)
+        }
+    }
+}
+
+impl ScoreNumber for i64 {
+    fn value(self) -> f64 {
+        self as f64
+    }
+
+    fn compare_magnitudes(positive: Self, negative: Self) -> Ordering {
+        positive.cmp(&-negative)
+    }
+}
+
+enum Edge {
+    None,
+    Prefix(usize),
+    Suffix(usize),
+}
+
+impl Edge {
+    fn iter<'a>(&self, hits: &'a [usize]) -> impl Iterator<Item = usize> + 'a {
+        let (slice, reverse) = match *self {
+            Self::None => (&hits[..0], false),
+            Self::Prefix(peak) => (&hits[..=peak], false),
+            Self::Suffix(trough) => (&hits[trough..], true),
+        };
+        (0..slice.len()).map(move |index| {
+            if reverse {
+                slice[slice.len() - 1 - index]
+            } else {
+                slice[index]
+            }
+        })
+    }
+}
+
+struct Score {
+    es: f64,
+    edge: Edge,
+    weights: Weights,
+    total_weight: f64,
+}
+
+struct Null<'a> {
+    negative: &'a [f64],
+    positive: &'a [f64],
+    negative_mean: f64,
+    positive_mean: f64,
+}
+
+impl<'a> Null<'a> {
+    fn new(sorted: &'a [f64], score_type: ScoreType) -> Self {
+        let (negative, positive) = match score_type {
+            ScoreType::Standard => (
+                &sorted[..sorted.partition_point(|&es| es < 0.0)],
+                &sorted[sorted.partition_point(|&es| es <= 0.0)..],
+            ),
+            ScoreType::Negative => (sorted, &sorted[..0]),
+            ScoreType::Positive => (&sorted[..0], sorted),
+        };
+        Self {
+            negative,
+            positive,
+            negative_mean: -negative.iter().sum::<f64>() / negative.len().max(1) as f64,
+            positive_mean: positive.iter().sum::<f64>() / positive.len().max(1) as f64,
+        }
+    }
+
+    fn tail(&self, sign: f64, observed: f64) -> (usize, usize, f64) {
+        if sign < 0.0 {
+            (
+                self.negative.len(),
+                self.negative.partition_point(|&es| es <= observed),
+                self.negative_mean,
+            )
+        } else {
+            (
+                self.positive.len(),
+                self.positive.len() - self.positive.partition_point(|&es| es < observed),
+                self.positive_mean,
+            )
+        }
+    }
+}
+
+// SplitMix64, with rejection rather than modulo reduction for bounded draws.
+struct Rng(u64);
+
+fn mix(mut value: u64) -> u64 {
+    value = (value ^ (value >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    value = (value ^ (value >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    value ^ (value >> 31)
+}
+
+impl Rng {
+    fn below(&mut self, upper: usize) -> usize {
+        debug_assert!(upper > 0);
+        let bound = upper as u64;
+        let threshold = bound.wrapping_neg() % bound;
+        loop {
+            self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
+            let draw = mix(self.0);
+            if draw >= threshold {
+                return (draw % bound) as usize;
+            }
+        }
+    }
+}
+
+#[derive(Default)]
+struct Sampler {
+    selected: HashSet<usize>,
+    sorted: Vec<usize>,
+}
+
+impl Sampler {
+    fn sample(&mut self, n: usize, k: usize, rng: &mut Rng) -> &[usize] {
+        self.selected.clear();
+        self.sorted.clear();
+        // Floyd's sampler is O(min(k, n-k)) expected draws. Dense complements
+        // materialize O(k) positions because each score must visit every hit.
+        let small = k.min(n - k);
+        for end in n - small..n {
+            let value = rng.below(end + 1);
+            if !self.selected.insert(value) {
+                self.selected.insert(end);
+            }
+        }
+        if small == k {
+            self.sorted.extend(self.selected.iter().copied());
+            self.sorted.sort_unstable();
+        } else {
+            self.sorted
+                .extend((0..n).filter(|position| !self.selected.contains(position)));
+        }
+        &self.sorted
+    }
+}
+
+#[derive(Clone)]
+struct Particle {
+    hits: Vec<usize>,
+    score: f64,
+}
+
+struct Splitting<'a> {
+    ranking: &'a Ranking,
+    size: usize,
+    sign: f64,
+    score_type: ScoreType,
+    options: MultilevelOptions,
+    evaluations: usize,
+    sampler: Sampler,
+}
+
+impl Splitting<'_> {
+    fn evaluate(&mut self, hits: &[usize]) -> std::result::Result<f64, GseaStatus> {
+        self.count()?;
+        Ok(self.sign * self.ranking.score(hits, self.score_type).es)
+    }
+
+    fn count(&mut self) -> std::result::Result<(), GseaStatus> {
+        if self.evaluations == self.options.max_evaluations {
+            return Err(GseaStatus::MultilevelBudget);
+        }
+        self.evaluations += 1;
+        Ok(())
+    }
+
+    fn population(&mut self, rng: &mut Rng) -> std::result::Result<Vec<Particle>, GseaStatus> {
+        let mut population = Vec::with_capacity(self.options.particles);
+        while population.len() < self.options.particles {
+            self.count()?;
+            let hits = self
+                .sampler
+                .sample(self.ranking.genes.len(), self.size, rng);
+            let score = self.sign * self.ranking.score(hits, self.score_type).es;
+            if self.score_type != ScoreType::Standard || score > 0.0 {
+                population.push(Particle {
+                    hits: hits.to_vec(),
+                    score,
+                });
+            }
+        }
+        Ok(population)
+    }
+
+    fn transition(
+        &mut self,
+        survivors: &[Particle],
+        cut: f64,
+        rng: &mut Rng,
+    ) -> std::result::Result<Vec<Particle>, GseaStatus> {
+        let mut next = Vec::with_capacity(self.options.particles);
+        for _ in 0..self.options.particles {
+            let mut particle = survivors[rng.below(survivors.len())].clone();
+            for _ in 0..self.options.moves {
+                // Make the move lazy so the restricted chain is aperiodic,
+                // including on very small universes.
+                if rng.below(4) == 0 {
+                    continue;
+                }
+                let hit_index = rng.below(self.size);
+                let replacing = complement_position(
+                    &particle.hits,
+                    rng.below(self.ranking.genes.len() - self.size),
+                );
+                let original = particle.hits.remove(hit_index);
+                let position = particle.hits.partition_point(|&hit| hit < replacing);
+                particle.hits.insert(position, replacing);
+                let score = self.evaluate(&particle.hits)?;
+                if score > cut {
+                    particle.score = score;
+                } else {
+                    particle.hits.remove(position);
+                    particle.hits.insert(hit_index, original);
+                }
+            }
+            next.push(particle);
+        }
+        Ok(next)
+    }
+
+    fn pilot(&mut self, target: f64, rng: &mut Rng) -> std::result::Result<Vec<f64>, GseaStatus> {
+        let mut population = self.population(rng)?;
+        let mut levels = Vec::new();
+        loop {
+            population.sort_unstable_by(|a, b| a.score.total_cmp(&b.score));
+            let cut = population[(population.len() - 1) / 2].score;
+            if cut >= target {
+                return Ok(levels);
+            }
+            if levels.len() == self.options.max_levels {
+                return Err(GseaStatus::MultilevelBudget);
+            }
+            // A strict threshold keeps whole groups of equal scores together.
+            // The final event separately uses the observed inclusive threshold.
+            let start = population.partition_point(|p| p.score <= cut);
+            if start == population.len() {
+                return Err(GseaStatus::MultilevelPilotStalled);
+            }
+            levels.push(cut);
+            population = self.transition(&population[start..], cut, rng)?;
+        }
+    }
+
+    fn replicate(
+        &mut self,
+        levels: &[f64],
+        target: f64,
+        rng: &mut Rng,
+    ) -> std::result::Result<f64, GseaStatus> {
+        let mut population = self.population(rng)?;
+        let mut log_probability = 0.0;
+        for &cut in levels {
+            population.retain(|particle| particle.score > cut);
+            if population.is_empty() {
+                return Ok(f64::NEG_INFINITY);
+            }
+            log_probability += (population.len() as f64 / self.options.particles as f64).ln();
+            population = self.transition(&population, cut, rng)?;
+        }
+        let extreme = population.iter().filter(|p| p.score >= target).count();
+        Ok(log_probability + (extreme as f64 / population.len() as f64).ln())
+    }
+}
+
+/// Map a zero-based position in the complement to a position in the full set.
+/// For a hit at hits[i], exactly hits[i] - i misses precede the hit.
+fn complement_position(hits: &[usize], missing_rank: usize) -> usize {
+    let (mut lower, mut upper) = (0, hits.len());
+    while lower < upper {
+        let mid = lower + (upper - lower) / 2;
+        if hits[mid] - mid <= missing_rank {
+            lower = mid + 1;
+        } else {
+            upper = mid;
+        }
+    }
+    missing_rank + lower
+}
+
+struct MultilevelEstimate {
+    status: GseaStatus,
+    levels: usize,
+    evaluations: usize,
+    log_p: Option<f64>,
+    relative_se: Option<f64>,
+}
+
+fn multilevel(
+    ranking: &Ranking,
+    size: usize,
+    target: f64,
+    sign: f64,
+    score_type: ScoreType,
+    seed: u64,
+    options: MultilevelOptions,
+) -> MultilevelEstimate {
+    let mut estimate = MultilevelEstimate {
+        status: GseaStatus::MultilevelBudget,
+        levels: 0,
+        evaluations: 0,
+        log_p: None,
+        relative_se: None,
+    };
+    if size.saturating_mul(options.particles).saturating_mul(2) > options.max_particle_memberships {
+        return estimate;
+    }
+    let mut model = Splitting {
+        ranking,
+        size,
+        sign,
+        score_type,
+        options,
+        evaluations: 0,
+        sampler: Sampler::default(),
+    };
+    // Pilot and estimation use distinct streams. With the pilot thresholds
+    // fixed, multinomial resampling and conditional invariant mutations give
+    // a sequential Monte Carlo estimate of the sign-conditional event mass.
+    let levels = match model.pilot(target, &mut Rng(mix(seed ^ 0x348d_02e0_aa89_198f))) {
+        Ok(levels) => levels,
+        Err(status) => {
+            estimate.evaluations = model.evaluations;
+            estimate.status = status;
+            return estimate;
+        }
+    };
+    estimate.levels = levels.len();
+    let mut replicates = Vec::with_capacity(options.replicates);
+    for replicate in 0..options.replicates {
+        let mut rng = Rng(mix(seed ^ 0xf0c3_0d80_0b57_bdc9 ^ replicate as u64));
+        match model.replicate(&levels, target, &mut rng) {
+            Ok(prob) => replicates.push(prob),
+            Err(status) => {
+                estimate.evaluations = model.evaluations;
+                estimate.status = status;
+                return estimate;
+            }
+        }
+    }
+    estimate.evaluations = model.evaluations;
+    estimate.status = GseaStatus::MultilevelUncertain;
+    if replicates.iter().filter(|v| v.is_finite()).count() < 2 {
+        return estimate;
+    }
+    let largest = replicates.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    let count = replicates.len() as f64;
+    let average = replicates.iter().map(|v| (v - largest).exp()).sum::<f64>() / count;
+    let variance = replicates
+        .iter()
+        .map(|v| ((v - largest).exp() - average).powi(2))
+        .sum::<f64>()
+        / (count - 1.0);
+    let relative_se = (variance / count).sqrt() / average;
+    estimate.relative_se = Some(relative_se);
+    if relative_se > 0.0 && relative_se <= 0.5 {
+        estimate.status = GseaStatus::Multilevel;
+        estimate.log_p = Some((largest + average.ln()).min(0.0));
+    }
+    estimate
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{DatabaseBuilder, Species};
+
+    fn fixture(size: usize, memberships: &[(&str, &[usize])]) -> Database {
+        let mut builder = DatabaseBuilder::new(Species {
+            taxonomy_id: 9606,
+            name: "human".into(),
+            canonical_namespace: "custom".into(),
+        });
+        for idx in 0..size {
+            builder.add_gene(format!("GENE{idx:04}"));
+        }
+        for &(id, members) in memberships {
+            builder.add_set(
+                "fixture",
+                id,
+                id,
+                "",
+                members.iter().map(|idx| format!("GENE{idx:04}")),
+            );
+        }
+        builder.build().unwrap()
+    }
+
+    fn ranking(size: usize) -> (Vec<(GeneId, f64)>, Vec<GeneId>) {
+        let universe: Vec<_> = (0..size as GeneId).collect();
+        let scores = universe
+            .iter()
+            .map(|&id| (id, size as f64 / 2.0 - id as f64))
+            .collect();
+        (scores, universe)
+    }
+
+    fn full_running_sum(genes: &[(GeneId, f64)], hits: &[usize], exponent: f64) -> (f64, f64) {
+        let hit_sum: f64 = hits
+            .iter()
+            .map(|&pos| genes[pos].1.abs().powf(exponent))
+            .sum();
+        let mut running: f64 = 0.0;
+        let mut max: f64 = 0.0;
+        let mut min: f64 = 0.0;
+        for (pos, (_, value)) in genes.iter().enumerate() {
+            running += if hits.contains(&pos) {
+                if hit_sum == 0.0 {
+                    1.0 / hits.len() as f64
+                } else {
+                    value.abs().powf(exponent) / hit_sum
+                }
+            } else {
+                -1.0 / (genes.len() - hits.len()) as f64
+            };
+            max = max.max(running);
+            min = min.min(running);
+        }
+        (max, min)
+    }
+
+    #[test]
+    fn sparse_extrema_match_full_rank_walk_for_every_proper_subset() {
+        let (scores, ids) = ranking(9);
+        for exponent in [0.0, 0.5, 1.0, 2.0] {
+            let ranking = Ranking::new(9, &scores, &ids, exponent).unwrap();
+            for mask in 1..511 {
+                let hits: Vec<_> = (0..9).filter(|pos| mask & (1 << pos) != 0).collect();
+                let (pos, neg) = full_running_sum(&scores, &hits, exponent);
+                assert!((ranking.score(&hits, ScoreType::Positive).es - pos).abs() < 1e-13);
+                assert!((ranking.score(&hits, ScoreType::Negative).es - neg).abs() < 1e-13);
+            }
+        }
+    }
+
+    #[test]
+    fn complements_match_an_explicit_complement_for_each_selection() {
+        for mask in 0..64 {
+            let hits: Vec<_> = (0..6)
+                .filter(|position| mask & (1 << position) != 0)
+                .collect();
+            for (miss_rank, pos) in (0..6).filter(|pos| !hits.contains(pos)).enumerate() {
+                assert_eq!(complement_position(&hits, miss_rank), pos);
+            }
+        }
+    }
+
+    #[test]
+    fn floyd_sampling_covers_all_subsets_in_both_sampling_directions() {
+        for k in [2, 3] {
+            let mut rng = Rng(17);
+            let mut sampler = Sampler::default();
+            let mut counts = BTreeMap::new();
+            for _ in 0..50_000 {
+                let subset = sampler.sample(5, k, &mut rng);
+                assert!(subset.is_sorted() && subset.windows(2).all(|p| p[0] != p[1]));
+                let mask = subset.iter().map(|pos| 1 << pos).sum::<usize>();
+                *counts.entry(mask).or_insert(0) += 1;
+            }
+            assert_eq!(counts.len(), 10);
+            assert!(counts.values().all(|count| (4_750..=5_250).contains(count)));
+        }
+    }
+
+    #[test]
+    fn ranking_rejects_missing_duplicate_and_nonfinite_values() {
+        let (scores, ids) = ranking(5);
+        assert!(Ranking::new(5, &scores[..4], &ids, 1.0).is_err());
+        let mut invalid = scores.clone();
+        invalid[1].0 = invalid[0].0;
+        assert!(Ranking::new(5, &invalid, &ids, 1.0).is_err());
+        invalid[1] = (1, f64::INFINITY);
+        assert!(Ranking::new(5, &invalid, &ids, 1.0).is_err());
+        assert!(Ranking::new(5, &scores, &[0, 1, 2, 3, 3], 1.0).is_err());
+    }
+
+    #[test]
+    fn weighted_hit_normalization_handles_subnormal_and_zero_weights() {
+        let scores = [(0, 1e300), (1, 1e-300), (2, 0.0), (3, -2e-300)];
+        let ranking = Ranking::new(4, &scores, &[0, 1, 2, 3], 2.0).unwrap();
+        let local = ranking.score(&[1, 3], ScoreType::Negative);
+        assert!((local.es + 0.8).abs() < 1e-12);
+        let zero = ranking.score(&[2], ScoreType::Negative);
+        assert_eq!(zero.es, -2.0 / 3.0);
+        assert!(zero.weights == Weights::Uniform);
+    }
+
+    #[test]
+    fn public_positive_and_negative_leading_edges_follow_rank_order() {
+        let db = fixture(8, &[("A", &[0, 1]), ("B", &[6, 7])]);
+        let (mut scores, ids) = ranking(8);
+        let options = GseaOptions {
+            weight: 0.0,
+            permutations: 3_000,
+            seed: 37,
+            ..GseaOptions::default()
+        };
+        let output = gsea(&db, &scores, &ids, &options).unwrap();
+        scores.reverse();
+        let reversed = gsea(&db, &scores, &ids, &options).unwrap();
+        assert_eq!(output[0].es, 1.0);
+        assert_eq!(output[1].es, -1.0);
+        assert_eq!(output[0].leading_edge, [0, 1]);
+        assert_eq!(output[1].leading_edge, [7, 6]);
+        assert_eq!(output[1].leading_edge_details[0].rank, 8);
+        assert_eq!(output[0].leading_edge_details[0].contribution, 0.5);
+        for (row, other) in output.iter().zip(reversed) {
+            assert_eq!(row.p_value, other.p_value);
+            assert_eq!(row.adjusted_p, other.adjusted_p);
+            assert_eq!(row.nes, other.nes);
+        }
+    }
+
+    #[test]
+    fn seeded_simple_permutations_match_exact_sign_conditional_null() {
+        let size = 10;
+        let db = fixture(size, &[("A", &[0, 2, 3]), ("B", &[6, 7, 9])]);
+        let (scores, ids) = ranking(size);
+        let options = GseaOptions {
+            weight: 0.0,
+            permutations: 50_000,
+            seed: 19,
+            ..GseaOptions::default()
+        };
+        let output = gsea(&db, &scores, &ids, &options).unwrap();
+        let sign = |value: f64| {
+            if value.abs() < 1e-12 {
+                0.0
+            } else {
+                value.signum()
+            }
+        };
+        for row in output {
+            let mut scores_for_sign = Vec::new();
+            for mask in 0_u32..(1 << size) {
+                if mask.count_ones() != 3 {
+                    continue;
+                }
+                let hits: Vec<_> = (0..size).filter(|pos| mask & (1 << pos) != 0).collect();
+                let (max, min) = full_running_sum(&scores, &hits, 0.0);
+                let magnitude = match sign(max + min) as i32 {
+                    1 => max,
+                    -1 => min,
+                    _ => 0.0,
+                };
+                if sign(magnitude) == sign(row.es) {
+                    scores_for_sign.push(magnitude.abs());
+                }
+            }
+            let exact_tail = scores_for_sign
+                .iter()
+                .filter(|es| **es + 1e-12 >= row.es.abs())
+                .count();
+            let exact_p = exact_tail as f64 / scores_for_sign.len() as f64;
+            let normalization = scores_for_sign.iter().sum::<f64>() / scores_for_sign.len() as f64;
+            assert!((row.p_value.unwrap() - exact_p).abs() < 0.008);
+            assert!((row.nes.unwrap() - row.es / normalization).abs() < 0.012);
+        }
+    }
+
+    #[test]
+    fn rare_event_multilevel_reaches_the_independent_exact_null() {
+        let size = 24;
+        let db = fixture(size, &[("A", &[0, 1, 2, 3]), ("B", &[0, 1, 2, 3])]);
+        let (scores, ids) = ranking(size);
+        let options = GseaOptions {
+            weight: 0.0,
+            score_type: ScoreType::Positive,
+            method: GseaMethod::Multilevel,
+            seed: 123,
+            ..GseaOptions::default()
+        };
+        let mut rows = gsea(&db, &scores, &ids, &options).unwrap();
+        let result = rows.remove(0);
+        assert!(!result.reused_multilevel_estimate);
+        assert!(rows[0].reused_multilevel_estimate);
+        assert_eq!(result.log_p_value, rows[0].log_p_value);
+        let exact_p = 24.0 / (24.0 * 23.0 * 22.0 * 21.0);
+        let p = result
+            .p_value
+            .unwrap_or_else(|| panic!("status: {}", result.status));
+        assert_eq!(result.status, GseaStatus::Multilevel);
+        assert!(result.levels > 0);
+        assert!((p / exact_p - 1.0).abs() < 0.6, "p={p}, exact={exact_p}");
+        assert!(result.log_monte_carlo_se.unwrap() > 0.0);
+        let budgeted = GseaOptions {
+            multilevel: MultilevelOptions {
+                max_evaluations: 1,
+                ..options.multilevel
+            },
+            ..options
+        };
+        let limited = gsea(&db, &scores, &ids, &budgeted).unwrap().remove(0);
+        assert_eq!(limited.status, GseaStatus::MultilevelBudget);
+        assert_eq!(limited.evaluations, 1);
+        assert_eq!((limited.p_value, limited.adjusted_p), (None, None));
+    }
+}

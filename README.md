@@ -1,1 +1,88 @@
 # kira-enrichment
+
+Offline functional enrichment for gene lists and complete signed rankings. The Rust library and CLI share a species-specific gene database and analysis engines. Use an explicit experimental universe so that annotation coverage and foreground selection have visible statistical consequences.
+
+## Build and install
+
+Install Rust **1.100.1** and build on a 64-bit host. The analysis engines require AVX2 with OS register support on x86_64 or NEON on aarch64. The hardware design baseline is 4 GiB installed RAM. Current measurements cover Linux x86_64. See [hardware support](docs/HARDWARE.md).
+
+```sh
+cargo build --release --locked
+cargo install --locked --path .
+```
+
+Cargo dependencies must be available during installation. The resulting application runs without network access and without Python or R. The optional SciPy validation script is a development tool.
+
+## Compile a knowledge database
+
+This example uses synthetic fixtures. For real analyses, supply pinned and licensed resources and a taxon-specific gene catalog or mapping. The catalog should include eligible genes that occur in none of the sets.
+
+```sh
+kira-enrichment db build --species "Homo sapiens" --taxonomy-id 9606 \
+  --id-type fixture --genes tests/fixtures/universe.tsv \
+  --gmt tests/fixtures/sets.gmt --resource-release synthetic-v1 \
+  --output fixture.kenrich
+
+kira-enrichment db inspect fixture.kenrich
+kira-enrichment db validate fixture.kenrich
+```
+
+Imports include GMT, GMX, TERM2GENE/TERM2NAME, GO OBO with GAF 2.2, organism-specific KEGG gene links, and Reactome pathway mapping TSVs. Build against locally acquired resources. See [knowledge resources](docs/KNOWLEDGE_RESOURCES.md), [identifiers](docs/GENE_IDENTIFIERS.md), and [licensing](docs/DATA_LICENSES.md).
+
+## Run ORA
+
+```sh
+printf '%s\n' g1 g2 > foreground.txt
+kira-enrichment ora --db fixture.kenrich --genes foreground.txt \
+  --universe tests/fixtures/universe.tsv --adjust bh --out ora-results
+```
+
+The default tail is hypergeometric overrepresentation. Less and probability-ordered two-sided alternatives are available. Projection into the universe precedes size filtering. The adjustment family includes eligible zero-overlap terms. ORA reports effect sizes, log p-values, adjusted p-values, and supporting genes. The output directory includes all tested terms, significant terms, an evidence report, an SVG dot plot, and a GraphML network. See [ORA](docs/ORA.md) and [reporting](docs/REPORTING.md).
+
+## Run preranked GSEA
+
+```sh
+kira-enrichment gsea --db fixture.kenrich --ranking complete.rnk \
+  --universe tests/fixtures/universe.tsv --min-size 2 \
+  --method simple --seed 42 --threads 2 --out gsea-results
+```
+
+Supply a two-column RNK or TSV with one explicit signed score for every eligible canonical gene. The engine checks equality with the declared universe and rejects duplicate canonical entries. Simple GSEA uses size-matched gene-set permutations with sign-specific normalization. The experimental multilevel method estimates rare tails and reports unresolved cases and Monte Carlo uncertainty. See [ranking](docs/GSEA_RANKING.md), [permutations](docs/GSEA_PERMUTATIONS.md), and [multilevel inference](docs/GSEA_MULTILEVEL.md).
+
+## Compare groups and use KIRA outputs
+
+```sh
+kira-enrichment run --markers tests/fixtures/scg \
+  --universe tests/fixtures/universe.tsv --db fixture.kenrich \
+  --direction up --out marker-enrichment
+
+kira-enrichment compare --manifest groups.tsv --db fixture.kenrich \
+  --scope global --threads 4 --out comparison
+```
+
+For `compare`, use a TSV with `group`, `genes`, and `universe` columns. Paths are relative to the manifest. ORA can run each group separately or adjust one joint family across all groups. A marker directory can contain the upstream summary and pipeline metadata. Supply a universe independently of any selected or truncated markers. See [kira-scg interoperability](docs/INTEROPERABILITY_WITH_KIRA_SCG.md) and [comparative enrichment](docs/COMPARATIVE_ENRICHMENT.md).
+
+## Library
+
+```rust,no_run
+use kira_enrichment::{Database, GeneUniverse, OraOptions, ora};
+
+fn run() -> kira_enrichment::Result<()> {
+    let db = Database::open("fixture.kenrich")?;
+    let namespace = &db.species().canonical_namespace;
+    let universe = GeneUniverse::new(&db, (0..db.gene_count() as u32).collect())?;
+    let foreground = [db.resolve_required(namespace, "g1")?];
+    for result in ora(&universe, &foreground, &OraOptions::default())? {
+        println!("{}\t{}\t{}", result.collection, result.id, result.adjusted_p);
+    }
+    Ok(())
+}
+```
+
+The example explicitly chooses the entire fixture catalog as background. Production clients should construct the background from the experiment. See [library API](docs/LIBRARY_API.md).
+
+## Validation and status
+
+See [benchmark measurements](docs/BENCHMARKS.md), [statistical validation](docs/STATISTICAL_VALIDATION.md), and the [engineering report](docs/ENGINEERING_REPORT.md). This development baseline has synthetic oracle and interoperability checks. Published biological data validation, external tool compatibility, native aarch64 execution, and hosted release verification remain outstanding.
+
+The project source is MIT-licensed. Third-party knowledge remains subject to provider terms even when encoded into a compiled database.

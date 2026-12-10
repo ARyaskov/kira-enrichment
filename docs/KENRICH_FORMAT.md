@@ -1,0 +1,19 @@
+# KENRICH version 1
+
+KENRICH is an immutable single-taxon snapshot with explicit byte order and section lengths. Files contain a fixed header, a UTF-8 JSON index, and contiguous sorted gene-key arrays. Native Rust layouts are never serialized.
+
+| Offset | Length | Meaning |
+| ---: | ---: | --- |
+| 0 | 8 | ASCII KENRICH followed by one zero byte |
+| 8 | 4 | Unsigned little-endian format version |
+| 12 | 8 | Unsigned little-endian JSON index length |
+| 20 | 8 | Unsigned little-endian membership section length |
+| 28 | 32 | SHA-256 of the raw index bytes |
+| 60 | 32 | SHA-256 of the raw membership bytes |
+| 92 | Variable | JSON index followed by membership arrays |
+
+The index stores inspection metadata, lexical canonical identifiers, namespace-specific alias postings, sorted collection and term records, and optional GO graph source records. The `count` in each term record defines the length of its contiguous array of little-endian `u32` gene keys. Keys index the canonical dictionary and must be strictly increasing within an array. An identifier alias can point to multiple canonical keys. The graph's lookup indexes are reconstructed and validated at open.
+
+The reader validates file length, section bounds, digests, cardinalities, ordering, taxonomy metadata, alias targets, and graph structure. The index limit is 128 MiB. The membership section limit is 512 MiB. Inspect verifies only the index digest and section lengths. Validate opens the full snapshot.
+
+Build writes and synchronizes a temporary file in the same directory before publishing via a hard link that preserves an existing destination. The destination filesystem must support hard links. Ordinary readers own their memory after open. The format is byte-addressable, but the implementation currently loads the arrays and provides no mmap lifetime guarantees. Maintain external source immutability during compilation and keep snapshot checksums alongside the analysis.

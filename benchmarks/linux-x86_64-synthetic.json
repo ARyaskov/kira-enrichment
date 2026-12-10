@@ -1,0 +1,565 @@
+{
+  "host": {
+    "architecture": "x86_64",
+    "kernel": "7.0.0-48-generic",
+    "processor": "12th Gen Intel(R) Core(TM) i7-12700",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "total_memory": "32066980 kB"
+  },
+  "measurements": {
+    "gsea_1_threads": {
+      "runs": [
+        {
+          "analysis_ms": 106.420947,
+          "gene_set_count": 2000,
+          "groups": 1,
+          "maximum_effective_gene_set_size": 95,
+          "minimum_effective_gene_set_size": 16,
+          "peak_rss_kib": 16052,
+          "permutations_per_size": 1000,
+          "process_system_s": 0.0,
+          "process_user_s": 0.14,
+          "process_wall_s": 0.15,
+          "seed": 0,
+          "threads": 1,
+          "universe_size": 20000,
+          "unresolved": 0,
+          "weight": 1.0,
+          "workload": "simple"
+        },
+        {
+          "analysis_ms": 103.767497,
+          "gene_set_count": 2000,
+          "groups": 1,
+          "maximum_effective_gene_set_size": 95,
+          "minimum_effective_gene_set_size": 16,
+          "peak_rss_kib": 16056,
+          "permutations_per_size": 1000,
+          "process_system_s": 0.0,
+          "process_user_s": 0.14,
+          "process_wall_s": 0.15,
+          "seed": 0,
+          "threads": 1,
+          "universe_size": 20000,
+          "unresolved": 0,
+          "weight": 1.0,
+          "workload": "simple"
+        },
+        {
+          "analysis_ms": 107.083688,
+          "gene_set_count": 2000,
+          "groups": 1,
+          "maximum_effective_gene_set_size": 95,
+          "minimum_effective_gene_set_size": 16,
+          "peak_rss_kib": 16108,
+          "permutations_per_size": 1000,
+          "process_system_s": 0.0,
+          "process_user_s": 0.15,
+          "process_wall_s": 0.15,
+          "seed": 0,
+          "threads": 1,
+          "universe_size": 20000,
+          "unresolved": 0,
+          "weight": 1.0,
+          "workload": "simple"
+        },
+        {
+          "analysis_ms": 107.02431,
+          "gene_set_count": 2000,
+          "groups": 1,
+          "maximum_effective_gene_set_size": 95,
+          "minimum_effective_gene_set_size": 16,
+          "peak_rss_kib": 16272,
+          "permutations_per_size": 1000,
+          "process_system_s": 0.0,
+          "process_user_s": 0.14,
+          "process_wall_s": 0.15,
+          "seed": 0,
+          "threads": 1,
+          "universe_size": 20000,
+          "unresolved": 0,
+          "weight": 1.0,
+          "workload": "simple"
+        },
+        {
+          "analysis_ms": 106.776573,
+          "gene_set_count": 2000,
+          "groups": 1,
+          "maximum_effective_gene_set_size": 95,
+          "minimum_effective_gene_set_size": 16,
+          "peak_rss_kib": 16148,
+          "permutations_per_size": 1000,
+          "process_system_s": 0.0,
+          "process_user_s": 0.14,
+          "process_wall_s": 0.15,
+          "seed": 0,
+          "threads": 1,
+          "universe_size": 20000,
+          "unresolved": 0,
+          "weight": 1.0,
+          "workload": "simple"
+        }
+      ],
+      "summary": {
+        "analysis_ms": {
+          "maximum": 107.083688,
+          "median": 106.776573,
+          "minimum": 103.767497
+        },
+        "peak_rss_kib": {
+          "maximum": 16272,
+          "median": 16108,
+          "minimum": 16052
+        },
+        "process_system_s": {
+          "maximum": 0.0,
+          "median": 0.0,
+          "minimum": 0.0
+        },
+        "process_user_s": {
+          "maximum": 0.15,
+          "median": 0.14,
+          "minimum": 0.14
+        },
+        "process_wall_s": {
+          "maximum": 0.15,
+          "median": 0.15,
+          "minimum": 0.15
+        }
+      }
+    },
+    "gsea_4_threads": {
+      "runs": [
+        {
+          "analysis_ms": 43.244179,
+          "gene_set_count": 2000,
+          "groups": 1,
+          "maximum_effective_gene_set_size": 95,
+          "minimum_effective_gene_set_size": 16,
+          "peak_rss_kib": 16136,
+          "permutations_per_size": 1000,
+          "process_system_s": 0.0,
+          "process_user_s": 0.16,
+          "process_wall_s": 0.09,
+          "seed": 0,
+          "threads": 4,
+          "universe_size": 20000,
+          "unresolved": 0,
+          "weight": 1.0,
+          "workload": "simple"
+        },
+        {
+          "analysis_ms": 43.174677,
+          "gene_set_count": 2000,
+          "groups": 1,
+          "maximum_effective_gene_set_size": 95,
+          "minimum_effective_gene_set_size": 16,
+          "peak_rss_kib": 16072,
+          "permutations_per_size": 1000,
+          "process_system_s": 0.0,
+          "process_user_s": 0.15,
+          "process_wall_s": 0.08,
+          "seed": 0,
+          "threads": 4,
+          "universe_size": 20000,
+          "unresolved": 0,
+          "weight": 1.0,
+          "workload": "simple"
+        },
+        {
+          "analysis_ms": 43.184163,
+          "gene_set_count": 2000,
+          "groups": 1,
+          "maximum_effective_gene_set_size": 95,
+          "minimum_effective_gene_set_size": 16,
+          "peak_rss_kib": 16212,
+          "permutations_per_size": 1000,
+          "process_system_s": 0.0,
+          "process_user_s": 0.15,
+          "process_wall_s": 0.09,
+          "seed": 0,
+          "threads": 4,
+          "universe_size": 20000,
+          "unresolved": 0,
+          "weight": 1.0,
+          "workload": "simple"
+        },
+        {
+          "analysis_ms": 42.856248,
+          "gene_set_count": 2000,
+          "groups": 1,
+          "maximum_effective_gene_set_size": 95,
+          "minimum_effective_gene_set_size": 16,
+          "peak_rss_kib": 16272,
+          "permutations_per_size": 1000,
+          "process_system_s": 0.0,
+          "process_user_s": 0.15,
+          "process_wall_s": 0.08,
+          "seed": 0,
+          "threads": 4,
+          "universe_size": 20000,
+          "unresolved": 0,
+          "weight": 1.0,
+          "workload": "simple"
+        },
+        {
+          "analysis_ms": 42.882881,
+          "gene_set_count": 2000,
+          "groups": 1,
+          "maximum_effective_gene_set_size": 95,
+          "minimum_effective_gene_set_size": 16,
+          "peak_rss_kib": 16436,
+          "permutations_per_size": 1000,
+          "process_system_s": 0.0,
+          "process_user_s": 0.15,
+          "process_wall_s": 0.09,
+          "seed": 0,
+          "threads": 4,
+          "universe_size": 20000,
+          "unresolved": 0,
+          "weight": 1.0,
+          "workload": "simple"
+        }
+      ],
+      "summary": {
+        "analysis_ms": {
+          "maximum": 43.244179,
+          "median": 43.174677,
+          "minimum": 42.856248
+        },
+        "peak_rss_kib": {
+          "maximum": 16436,
+          "median": 16212,
+          "minimum": 16072
+        },
+        "process_system_s": {
+          "maximum": 0.0,
+          "median": 0.0,
+          "minimum": 0.0
+        },
+        "process_user_s": {
+          "maximum": 0.16,
+          "median": 0.15,
+          "minimum": 0.15
+        },
+        "process_wall_s": {
+          "maximum": 0.09,
+          "median": 0.09,
+          "minimum": 0.08
+        }
+      }
+    },
+    "ora_1_threads": {
+      "runs": [
+        {
+          "build_ms": 236.266609,
+          "database_size_bytes": 2842908,
+          "dataset": "deterministic synthetic v1",
+          "foreground_size": 250,
+          "gene_sets": 4000,
+          "groups": 32,
+          "host_backend": "Avx2",
+          "open_ms": 3.74822,
+          "ora_ms": 127.83614099999998,
+          "peak_rss_kib": 41764,
+          "process_system_s": 0.01,
+          "process_user_s": 0.36,
+          "process_wall_s": 0.37,
+          "save_ms": 4.027791000000001,
+          "threads_requested": 1,
+          "universe": 20000,
+          "validated_overlap_rows": 2560
+        },
+        {
+          "build_ms": 191.151899,
+          "database_size_bytes": 2842908,
+          "dataset": "deterministic synthetic v1",
+          "foreground_size": 250,
+          "gene_sets": 4000,
+          "groups": 32,
+          "host_backend": "Avx2",
+          "open_ms": 3.7920979999999997,
+          "ora_ms": 138.418195,
+          "peak_rss_kib": 41356,
+          "process_system_s": 0.01,
+          "process_user_s": 0.32,
+          "process_wall_s": 0.34,
+          "save_ms": 4.140021,
+          "threads_requested": 1,
+          "universe": 20000,
+          "validated_overlap_rows": 2560
+        },
+        {
+          "build_ms": 192.339618,
+          "database_size_bytes": 2842908,
+          "dataset": "deterministic synthetic v1",
+          "foreground_size": 250,
+          "gene_sets": 4000,
+          "groups": 32,
+          "host_backend": "Avx2",
+          "open_ms": 3.658533,
+          "ora_ms": 128.94377,
+          "peak_rss_kib": 41404,
+          "process_system_s": 0.01,
+          "process_user_s": 0.31,
+          "process_wall_s": 0.33,
+          "save_ms": 4.033366,
+          "threads_requested": 1,
+          "universe": 20000,
+          "validated_overlap_rows": 2560
+        },
+        {
+          "build_ms": 200.05318,
+          "database_size_bytes": 2842908,
+          "dataset": "deterministic synthetic v1",
+          "foreground_size": 250,
+          "gene_sets": 4000,
+          "groups": 32,
+          "host_backend": "Avx2",
+          "open_ms": 3.9953250000000002,
+          "ora_ms": 128.783781,
+          "peak_rss_kib": 41384,
+          "process_system_s": 0.01,
+          "process_user_s": 0.33,
+          "process_wall_s": 0.34,
+          "save_ms": 4.174998,
+          "threads_requested": 1,
+          "universe": 20000,
+          "validated_overlap_rows": 2560
+        },
+        {
+          "build_ms": 188.553316,
+          "database_size_bytes": 2842908,
+          "dataset": "deterministic synthetic v1",
+          "foreground_size": 250,
+          "gene_sets": 4000,
+          "groups": 32,
+          "host_backend": "Avx2",
+          "open_ms": 3.8298249999999996,
+          "ora_ms": 132.101403,
+          "peak_rss_kib": 41540,
+          "process_system_s": 0.01,
+          "process_user_s": 0.31,
+          "process_wall_s": 0.33,
+          "save_ms": 3.9036560000000002,
+          "threads_requested": 1,
+          "universe": 20000,
+          "validated_overlap_rows": 2560
+        }
+      ],
+      "summary": {
+        "build_ms": {
+          "maximum": 236.266609,
+          "median": 192.339618,
+          "minimum": 188.553316
+        },
+        "open_ms": {
+          "maximum": 3.9953250000000002,
+          "median": 3.7920979999999997,
+          "minimum": 3.658533
+        },
+        "ora_ms": {
+          "maximum": 138.418195,
+          "median": 128.94377,
+          "minimum": 127.83614099999998
+        },
+        "peak_rss_kib": {
+          "maximum": 41764,
+          "median": 41404,
+          "minimum": 41356
+        },
+        "process_system_s": {
+          "maximum": 0.01,
+          "median": 0.01,
+          "minimum": 0.01
+        },
+        "process_user_s": {
+          "maximum": 0.36,
+          "median": 0.32,
+          "minimum": 0.31
+        },
+        "process_wall_s": {
+          "maximum": 0.37,
+          "median": 0.34,
+          "minimum": 0.33
+        },
+        "save_ms": {
+          "maximum": 4.174998,
+          "median": 4.033366,
+          "minimum": 3.9036560000000002
+        }
+      }
+    },
+    "ora_4_threads": {
+      "runs": [
+        {
+          "build_ms": 196.133661,
+          "database_size_bytes": 2842908,
+          "dataset": "deterministic synthetic v1",
+          "foreground_size": 250,
+          "gene_sets": 4000,
+          "groups": 32,
+          "host_backend": "Avx2",
+          "open_ms": 3.729484,
+          "ora_ms": 40.745903999999996,
+          "peak_rss_kib": 71780,
+          "process_system_s": 0.02,
+          "process_user_s": 0.33,
+          "process_wall_s": 0.25,
+          "save_ms": 4.3611759999999995,
+          "threads_requested": 4,
+          "universe": 20000,
+          "validated_overlap_rows": 2560
+        },
+        {
+          "build_ms": 193.777236,
+          "database_size_bytes": 2842908,
+          "dataset": "deterministic synthetic v1",
+          "foreground_size": 250,
+          "gene_sets": 4000,
+          "groups": 32,
+          "host_backend": "Avx2",
+          "open_ms": 3.710381,
+          "ora_ms": 38.350819,
+          "peak_rss_kib": 71632,
+          "process_system_s": 0.02,
+          "process_user_s": 0.33,
+          "process_wall_s": 0.24,
+          "save_ms": 4.0476790000000005,
+          "threads_requested": 4,
+          "universe": 20000,
+          "validated_overlap_rows": 2560
+        },
+        {
+          "build_ms": 193.29442799999998,
+          "database_size_bytes": 2842908,
+          "dataset": "deterministic synthetic v1",
+          "foreground_size": 250,
+          "gene_sets": 4000,
+          "groups": 32,
+          "host_backend": "Avx2",
+          "open_ms": 3.819009,
+          "ora_ms": 44.062674,
+          "peak_rss_kib": 71728,
+          "process_system_s": 0.01,
+          "process_user_s": 0.34,
+          "process_wall_s": 0.25,
+          "save_ms": 4.294808,
+          "threads_requested": 4,
+          "universe": 20000,
+          "validated_overlap_rows": 2560
+        },
+        {
+          "build_ms": 187.338168,
+          "database_size_bytes": 2842908,
+          "dataset": "deterministic synthetic v1",
+          "foreground_size": 250,
+          "gene_sets": 4000,
+          "groups": 32,
+          "host_backend": "Avx2",
+          "open_ms": 3.703914,
+          "ora_ms": 38.206657,
+          "peak_rss_kib": 71624,
+          "process_system_s": 0.02,
+          "process_user_s": 0.31,
+          "process_wall_s": 0.24,
+          "save_ms": 4.140671,
+          "threads_requested": 4,
+          "universe": 20000,
+          "validated_overlap_rows": 2560
+        },
+        {
+          "build_ms": 191.70277199999998,
+          "database_size_bytes": 2842908,
+          "dataset": "deterministic synthetic v1",
+          "foreground_size": 250,
+          "gene_sets": 4000,
+          "groups": 32,
+          "host_backend": "Avx2",
+          "open_ms": 3.7919080000000003,
+          "ora_ms": 37.311428,
+          "peak_rss_kib": 71856,
+          "process_system_s": 0.01,
+          "process_user_s": 0.33,
+          "process_wall_s": 0.24,
+          "save_ms": 4.02203,
+          "threads_requested": 4,
+          "universe": 20000,
+          "validated_overlap_rows": 2560
+        }
+      ],
+      "summary": {
+        "build_ms": {
+          "maximum": 196.133661,
+          "median": 193.29442799999998,
+          "minimum": 187.338168
+        },
+        "open_ms": {
+          "maximum": 3.819009,
+          "median": 3.729484,
+          "minimum": 3.703914
+        },
+        "ora_ms": {
+          "maximum": 44.062674,
+          "median": 38.350819,
+          "minimum": 37.311428
+        },
+        "peak_rss_kib": {
+          "maximum": 71856,
+          "median": 71728,
+          "minimum": 71624
+        },
+        "process_system_s": {
+          "maximum": 0.02,
+          "median": 0.02,
+          "minimum": 0.01
+        },
+        "process_user_s": {
+          "maximum": 0.34,
+          "median": 0.33,
+          "minimum": 0.31
+        },
+        "process_wall_s": {
+          "maximum": 0.25,
+          "median": 0.24,
+          "minimum": 0.24
+        },
+        "save_ms": {
+          "maximum": 4.3611759999999995,
+          "median": 4.140671,
+          "minimum": 4.02203
+        }
+      }
+    }
+  },
+  "rare_tail_calibration": {
+    "analysis_ms": 131.305297,
+    "approximate_log_interval_nominal_coverage": 0.95,
+    "approximate_log_intervals_covering_exact": 28,
+    "effective_gene_set_size": 4,
+    "expected_p": 9.410878976096367e-05,
+    "first_seed": 0,
+    "gene_set_count": 1,
+    "groups": 1,
+    "last_seed": 31,
+    "maximum_multilevel_evaluations": 105057,
+    "mean_estimated_p": 9.023570447709635e-05,
+    "minimum_multilevel_evaluations": 83985,
+    "multilevel_moves": 12,
+    "multilevel_particles": 128,
+    "multilevel_replicates": 8,
+    "peak_rss_kib": 3576,
+    "permutations_per_seed": 1000,
+    "process_system_s": 0.0,
+    "process_user_s": 0.13,
+    "process_wall_s": 0.13,
+    "relative_bias": -0.041155404226374204,
+    "resolved": 32,
+    "threads": 1,
+    "universe_size": 24,
+    "unresolved": 0,
+    "weight": 0.0,
+    "workload": "calibration"
+  },
+  "repetitions": 5
+}

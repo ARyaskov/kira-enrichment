@@ -1,0 +1,34 @@
+# Measured benchmarks
+
+Release examples ran on Linux x86_64 with an Intel Core i7-12700, 32,066,980 kB of reported RAM, kernel 7.0.0-48-generic, and Rust 1.100.1. The host backend was AVX2. Sparse ORA and GSEA paths do not require vectorized inner loops. Test datasets are synthetic, with no biological species or provider release. Five consecutive process runs per configuration produced the medians and ranges below. The measurements use ordinary warm OS caching and did not pin cores.
+
+```sh
+cargo build --release --locked --examples --bin kira-enrichment
+python3 scripts/benchmark/run.py new-result.json
+python3 tools/validate_fisher.py target/release/kira-enrichment
+```
+
+Raw measurements are in [linux-x86_64-synthetic.json](../benchmarks/linux-x86_64-synthetic.json). The library timings exclude fixture generation, validation, and output. Process wall time and peak RSS include them.
+
+| Operation | Universe | Foreground | Sets | Groups | Workers requested | Analysis median, range | Process wall median | Process peak RSS median |
+| --- | ---: | ---: | ---: | ---: | ---: | --- | ---: | ---: |
+| ORA, greater Fisher and BH | 20,000 | 250 | 4,000 | 32 | 1 | 128.94 ms, 127.84–138.42 | 0.34 s | 41,404 KiB |
+| ORA, greater Fisher and BH | 20,000 | 250 | 4,000 | 32 | 4 | 38.35 ms, 37.31–44.06 | 0.24 s | 71,728 KiB |
+| Simple weighted GSEA | 20,000 | — | 2,000 | 1 | 1 | 106.78 ms, 103.77–107.08 | 0.15 s | 16,108 KiB |
+| Simple weighted GSEA | 20,000 | — | 2,000 | 1 | 4 | 43.18 ms, 42.86–43.24 | 0.09 s | 16,212 KiB |
+
+The four-worker/one-worker library speed ratios were 3.36 for ORA and 2.47 for simple GSEA. ORA peak RSS increased by about 73 percent. The ORA index contained 2,842,908 bytes. Single-worker configuration medians were 192.34 ms to build from already generated IDs and memberships, 4.03 ms to save, and 3.79 ms to reopen. The benchmark independently checked 2,560 ORA overlaps per run using a HashSet. This ORA workload uses a full catalog universe and mostly sparse gene sets. It does not measure the AVX2/NEON bitmap crossover.
+
+Simple GSEA used set sizes 16–95, exponent 1, seed 0, and 1,000 size-matched draws per effective size. No row was unresolved. Separate tests compare sparse ES, NES, and leading edges with independent oracles. No external reference tool's ES, NES, timing, or RSS was measured in these runs.
+
+## Multilevel rare-tail check
+
+| Scenario | Ranking size | Set size | Weight | Seeds | Simple draws per seed | Estimator evaluations per seed | Exact conditional p | Mean estimated p | Relative bias | Approximate interval coverage | Unresolved |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Unique highest ES, positive scoring | 24 | 4 | 0 | 32 | 1,000 | 83,985–105,057 | 0.0000941088 | 0.0000902357 | −4.12% | 28/32 at nominal 95% | 0/32 |
+
+The 32-seed calibration took 131.31 ms in the estimation loop, with GNU time recording 3,576 KiB process peak RSS. This provides a single exact rare-tail scenario and a rough check of log-scale uncertainty. Null and alternative ensembles, empirical FDR and power, NES agreement between implementations, and broader uncertainty coverage were unmeasured.
+
+## External comparisons
+
+[SciPy 1.16.3](STATISTICAL_VALIDATION.md) served as a correctness oracle for ORA. No competitor performance or memory ratio was measured. Real biological results, competitor versions for timed cases, cold-cache timings, allocation counts, hardware counters, and disk bandwidth remain unmeasured.

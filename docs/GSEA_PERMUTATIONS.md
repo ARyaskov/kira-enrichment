@@ -1,0 +1,7 @@
+# Sparse scores and simple permutations
+
+Sorted hit positions provide the extrema immediately before and after a hit. Miss runs have a fixed decrement, so scanning each intervening rank is unnecessary. Hit weights are proportional to the absolute ranking score raised to the selected exponent. Weighting zero gives the classical unweighted walk. The standard direction takes the extremum of larger absolute magnitude, with balanced extrema recorded as no direction. One-sided scoring modes are available.
+
+A size-conditioned null contains uniform samples without replacement. Floyd sampling and complement sampling avoid shuffling the full universe for small sets. SplitMix64 uses bounded rejection draws and derives streams from the seed, ranking, size, score convention, and algorithm. The sorted per-size null buffer is reused only within an analysis with that exact ranking and scoring setup. Independent size groups can run in parallel. The CLI exposes `--threads`.
+
+Standard-mode nominal p-values and NES use the same-sign null. The p-value estimate is (e+1)/(m+1) for e extremes and m relevant draws. Zero exceedances receive a resolution status and a one-sided upper bound. The null does not preserve gene expression correlation; phenotype permutations are not implemented. Positive leading edges are prefixes of ranked hits. Negative leading edges are ordered from the negative end toward the trough.

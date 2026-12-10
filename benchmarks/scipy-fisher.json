@@ -1,0 +1,15 @@
+{
+  "alternatives": [
+    "greater",
+    "less",
+    "two-sided"
+  ],
+  "max_absolute_log_bh_error": 1.1368683772161603e-12,
+  "max_absolute_log_p_error": 1.1368683772161603e-12,
+  "max_absolute_scipy_fisher_error": 4.440892098500626e-16,
+  "max_absolute_scipy_hypergeom_error": 4.440892098500626e-16,
+  "scenarios": 3,
+  "scipy_version": "1.16.3",
+  "tested_rows": 189,
+  "underflow_with_finite_log": 4
+}

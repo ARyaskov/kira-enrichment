@@ -1,0 +1,19 @@
+format-version: 1.2
+data-version: synthetic-v1
+
+[Term]
+id: GO:9000001
+name: Root process
+namespace: biological_process
+
+[Term]
+id: GO:9000002
+alt_id: GO:9000003
+name: Child process
+namespace: biological_process
+is_a: GO:9000001 ! Root process
+
+[Term]
+id: GO:9000004
+name: Unrelated process
+namespace: biological_process
