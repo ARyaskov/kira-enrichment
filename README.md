@@ -27,7 +27,7 @@ kira-enrichment db inspect fixture.kenrich
 kira-enrichment db validate fixture.kenrich
 ```
 
-Imports include GMT, GMX, TERM2GENE/TERM2NAME, GO OBO with GAF 2.2, organism-specific KEGG gene links, and Reactome pathway mapping TSVs. Build against locally acquired resources. See [knowledge resources](docs/KNOWLEDGE_RESOURCES.md), [identifiers](docs/GENE_IDENTIFIERS.md), and [licensing](docs/DATA_LICENSES.md).
+Imports include GMT, GMX, TERM2GENE/TERM2NAME, GO OBO with GAF 2.2, organism-specific KEGG gene links, and Reactome pathway mapping TSVs. The CLI maps aligned memberships when the operating system can verify file immutability and otherwise uses the owned reader. Build against locally acquired resources. See [knowledge resources](docs/KNOWLEDGE_RESOURCES.md), [identifiers](docs/GENE_IDENTIFIERS.md), and [licensing](docs/DATA_LICENSES.md).
 
 ## Run ORA
 

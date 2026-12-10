@@ -163,7 +163,7 @@ pub struct GseaResult {
 /// Analyze exactly the declared eligible genes. The ranking must contain each
 /// universe member once and every supplied statistic must be finite.
 pub fn gsea(
-    db: &Database,
+    db: &Database<impl AsRef<[GeneId]>>,
     ranking: &[(GeneId, f64)],
     universe: &[GeneId],
     options: &GseaOptions,
@@ -186,6 +186,7 @@ pub fn gsea(
         }
         let mut hits: Vec<_> = set
             .members
+            .as_ref()
             .iter()
             .filter_map(|&gene| ranking.position(gene))
             .collect();
@@ -209,7 +210,7 @@ pub fn gsea(
         by_size.entry(hits.len()).or_default().push(GseaResult {
             id: set.id.clone(),
             collection: set.collection.clone(),
-            original_size: set.members.len(),
+            original_size: set.members.as_ref().len(),
             effective_size: hits.len(),
             ranking_size: ranking.genes.len(),
             es: score.es,
@@ -319,19 +320,20 @@ fn infer_groups(
             .map_err(|_| Error::Invalid("could not allocate GSEA permutation scores".into()))?;
         for _ in 0..options.permutations {
             let hits = sampler.sample(ranking.genes.len(), size, &mut rng);
-            scores.push(ranking.score(hits, options.score_type).es);
+            scores.push(ranking.inference_score(ranking.score(hits, options.score_type).es));
         }
         scores.sort_unstable_by(f64::total_cmp);
         let null = Null::new(&scores, options.score_type);
         let mut estimates = BTreeMap::new();
         for result in results {
+            let observed = ranking.inference_score(result.es);
             let sign = match options.score_type {
-                ScoreType::Standard if result.es == 0.0 => continue,
-                ScoreType::Standard => result.es.signum(),
+                ScoreType::Standard if observed == 0.0 => continue,
+                ScoreType::Standard => observed.signum(),
                 ScoreType::Positive => 1.0,
                 ScoreType::Negative => -1.0,
             };
-            let (tail_count, extreme_count, denominator) = null.tail(sign, result.es);
+            let (tail_count, extreme_count, denominator) = null.tail(sign, observed);
             result.tail_samples = tail_count;
             result.extreme_samples = extreme_count;
             if denominator > 0.0 {
@@ -348,16 +350,17 @@ fn infer_groups(
                     Some(-(0.05_f64.ln() / tail_count as f64).exp_m1());
             }
             if options.method == GseaMethod::Multilevel && extreme_count < 10 {
-                let key = (sign.is_sign_positive(), (sign * result.es).to_bits());
+                let target = sign * observed;
+                let key = (sign.is_sign_positive(), target.to_bits());
                 result.reused_multilevel_estimate = estimates.contains_key(&key);
                 let estimate = estimates.entry(key).or_insert_with(|| {
                     multilevel(
                         ranking,
                         size,
-                        sign * result.es,
+                        target,
                         sign,
                         options.score_type,
-                        mix(seed ^ result.es.to_bits() ^ 0x22dc_42e9_af24_461b),
+                        mix(seed ^ observed.to_bits() ^ 0x22dc_42e9_af24_461b),
                         options.multilevel,
                     )
                 });
@@ -512,6 +515,18 @@ impl Ranking {
             .get(gene as usize)
             .copied()
             .filter(|&pos| pos < self.genes.len())
+    }
+
+    fn inference_score(&self, raw: f64) -> f64 {
+        if self.exponent == 0.0 {
+            return raw;
+        }
+        // Use a transitive discrete order for weighted inference. Accumulated
+        // floating-point error can split an exact atom at an inclusive boundary.
+        // Raw ES and leading-edge calculation still use the original score.
+        const SCALE: f64 = (1_u64 << 42) as f64;
+        let rounded = (raw * SCALE).round() / SCALE;
+        if rounded == 0.0 { 0.0 } else { rounded }
     }
 
     fn score(&self, hits: &[usize], score_type: ScoreType) -> Score {
@@ -802,7 +817,10 @@ struct Splitting<'a> {
 impl Splitting<'_> {
     fn evaluate(&mut self, hits: &[usize]) -> std::result::Result<f64, GseaStatus> {
         self.count()?;
-        Ok(self.sign * self.ranking.score(hits, self.score_type).es)
+        Ok(self.sign
+            * self
+                .ranking
+                .inference_score(self.ranking.score(hits, self.score_type).es))
     }
 
     fn count(&mut self) -> std::result::Result<(), GseaStatus> {
@@ -820,7 +838,10 @@ impl Splitting<'_> {
             let hits = self
                 .sampler
                 .sample(self.ranking.genes.len(), self.size, rng);
-            let score = self.sign * self.ranking.score(hits, self.score_type).es;
+            let score = self.sign
+                * self
+                    .ranking
+                    .inference_score(self.ranking.score(hits, self.score_type).es);
             if self.score_type != ScoreType::Standard || score > 0.0 {
                 population.push(Particle {
                     hits: hits.to_vec(),
@@ -1204,6 +1225,56 @@ mod tests {
             assert!((row.p_value.unwrap() - exact_p).abs() < 0.008);
             assert!((row.nes.unwrap() - row.es / normalization).abs() < 0.012);
         }
+    }
+
+    #[test]
+    fn weighted_equal_score_memberships_share_the_inclusive_tail() {
+        let ids: Vec<_> = (0..24).collect();
+        let values = [
+            8, 8, 8, 5, 5, 5, 5, 1, 1, 1, 0, 0, 0, 0, -1, -1, -1, -4, -4, -4, -4, -7, -7, -7,
+        ];
+        let scores: Vec<_> = ids
+            .iter()
+            .copied()
+            .zip(values.into_iter().map(f64::from))
+            .collect();
+        let db = fixture(24, &[("A", &[0, 1, 3, 21]), ("B", &[2, 7, 8, 10])]);
+        // Both memberships have exact weighted ES 7/10. A full integer walk
+        // gives 1,644 extreme subsets out of 5,792 positive subsets.
+        let expected = 1644.0 / 5792.0;
+        let simple = gsea(
+            &db,
+            &scores,
+            &ids,
+            &GseaOptions {
+                seed: 3,
+                permutations: 20_000,
+                ..GseaOptions::default()
+            },
+        )
+        .unwrap();
+        for row in &simple {
+            assert!((row.es - 0.7).abs() < 1e-14);
+            assert!((row.p_value.unwrap() - expected).abs() < 0.015);
+        }
+        assert_eq!(simple[0].extreme_samples, simple[1].extreme_samples);
+        assert_eq!(simple[0].p_value, simple[1].p_value);
+
+        let multi = gsea(
+            &db,
+            &scores,
+            &ids,
+            &GseaOptions {
+                seed: 3,
+                permutations: 32,
+                method: GseaMethod::Multilevel,
+                ..GseaOptions::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(multi[0].status, GseaStatus::Multilevel);
+        assert_eq!(multi[0].p_value, multi[1].p_value);
+        assert!(multi[1].reused_multilevel_estimate);
     }
 
     #[test]

@@ -1,0 +1,65 @@
+{
+  "counts": {
+    "genes": 7096,
+    "memberships": 379883,
+    "sets": 8210
+  },
+  "median": {
+    "mapped": {
+      "open_ms": 128.570103,
+      "peak_rss_kib": 124104
+    },
+    "owned": {
+      "open_ms": 139.47435099999998,
+      "peak_rss_kib": 122216
+    }
+  },
+  "runs": {
+    "mapped": [
+      {
+        "open_ms": 128.575783,
+        "peak_rss_kib": 124184
+      },
+      {
+        "open_ms": 128.235163,
+        "peak_rss_kib": 124104
+      },
+      {
+        "open_ms": 128.590623,
+        "peak_rss_kib": 123752
+      },
+      {
+        "open_ms": 128.570103,
+        "peak_rss_kib": 124176
+      },
+      {
+        "open_ms": 128.177793,
+        "peak_rss_kib": 124028
+      }
+    ],
+    "owned": [
+      {
+        "open_ms": 141.979455,
+        "peak_rss_kib": 122068
+      },
+      {
+        "open_ms": 139.47435099999998,
+        "peak_rss_kib": 122376
+      },
+      {
+        "open_ms": 135.958877,
+        "peak_rss_kib": 122164
+      },
+      {
+        "open_ms": 139.67796299999998,
+        "peak_rss_kib": 122216
+      },
+      {
+        "open_ms": 137.09694,
+        "peak_rss_kib": 122216
+      }
+    ]
+  },
+  "snapshot_sha256": "2e96737a23db551db514e8fba66f32f9eab97b046ed09da0e14ce99c3681f7a8",
+  "snapshot_size_bytes": 39356680
+}

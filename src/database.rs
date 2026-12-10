@@ -3,9 +3,13 @@ use std::{
     fs::{self, File, OpenOptions},
     io::{BufReader, BufWriter, Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
-    sync::atomic::{AtomicU64, Ordering},
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    },
 };
 
+use memmap2::{Mmap, MmapOptions};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -34,12 +38,12 @@ pub struct Resource {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-pub struct GeneSet {
+pub struct GeneSet<M = Vec<GeneId>> {
     pub id: String,
     pub collection: String,
     pub name: String,
     pub description: String,
-    pub members: Vec<GeneId>,
+    pub members: M,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -50,13 +54,71 @@ pub enum Mapping<'a> {
 }
 
 #[derive(Clone, Debug, Serialize)]
-pub struct Database {
+pub struct Database<M = Vec<GeneId>> {
     species: Species,
     genes: Vec<String>,
     aliases: BTreeMap<String, BTreeMap<String, Vec<GeneId>>>,
-    sets: Vec<GeneSet>,
+    sets: Vec<GeneSet<M>>,
     resources: Vec<Resource>,
     ontology: Option<Ontology>,
+}
+
+/// An analyzed snapshot whose membership storage can retain a read-only mapping.
+pub type MappedDatabase = Database<Memberships>;
+
+#[derive(Clone, Debug)]
+pub struct Memberships(MemberStorage);
+
+#[derive(Clone, Debug)]
+enum MemberStorage {
+    Owned(Vec<GeneId>),
+    Mapped {
+        file: Arc<Mmap>,
+        offset: usize,
+        count: usize,
+    },
+}
+
+impl Memberships {
+    pub fn is_mapped(&self) -> bool {
+        matches!(self.0, MemberStorage::Mapped { .. })
+    }
+}
+
+impl AsRef<[GeneId]> for Memberships {
+    fn as_ref(&self) -> &[GeneId] {
+        match &self.0 {
+            MemberStorage::Owned(genes) => genes,
+            MemberStorage::Mapped {
+                file,
+                offset,
+                count,
+            } => {
+                let bytes = &file[*offset..*offset + *count * size_of::<GeneId>()];
+                // SAFETY: the constructor proves alignment and bounds. Every bit
+                // pattern of GeneId (u32) is valid, and the immutable mapping is
+                // retained by the Arc for at least the lifetime of the returned slice.
+                unsafe { std::slice::from_raw_parts(bytes.as_ptr().cast(), *count) }
+            }
+        }
+    }
+}
+
+impl std::ops::Deref for Memberships {
+    type Target = [GeneId];
+
+    fn deref(&self) -> &Self::Target {
+        self.as_ref()
+    }
+}
+
+impl Serialize for Memberships {
+    fn serialize<S: serde::Serializer>(
+        &self,
+        serializer: S,
+    ) -> std::result::Result<S::Ok, S::Error> {
+        self.as_ref().serialize(serializer)
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -108,6 +170,24 @@ struct DatabasePayload {
     ontology: Option<Ontology>,
 }
 
+impl DatabasePayload {
+    fn check_cardinalities(&self, section_len: u64) -> Result<()> {
+        let expected = self.sets.iter().try_fold(0_u64, |total, set| {
+            if set.count > self.genes.len() {
+                return None;
+            }
+            total.checked_add((set.count as u64).checked_mul(4)?)
+        });
+        if expected == Some(section_len) {
+            Ok(())
+        } else {
+            Err(Error::Invalid(
+                "KENRICH set cardinality does not match the membership section".into(),
+            ))
+        }
+    }
+}
+
 struct SectionHeader {
     index: [u8; 32],
     memberships: [u8; 32],
@@ -116,7 +196,7 @@ struct SectionHeader {
 }
 
 impl SectionHeader {
-    fn read(file: &mut BufReader<File>) -> Result<Self> {
+    fn read(file: &mut impl Read, length: u64) -> Result<Self> {
         let mut header = [0; HEADER_LEN as usize];
         file.read_exact(&mut header)?;
         if &header[..8] != MAGIC || header[8..12] != VERSION.to_le_bytes() {
@@ -129,7 +209,7 @@ impl SectionHeader {
         if index_len > MAX_PAYLOAD
             || memberships_len > MAX_MEMBERS
             || !memberships_len.is_multiple_of(4)
-            || file.get_ref().metadata()?.len() != HEADER_LEN + index_len + memberships_len
+            || length != HEADER_LEN + index_len + memberships_len
         {
             return Err(Error::Invalid("invalid KENRICH section length".into()));
         }
@@ -141,13 +221,18 @@ impl SectionHeader {
         })
     }
 
-    fn index(&self, file: &mut BufReader<File>) -> Result<Vec<u8>> {
+    fn index(&self, file: &mut impl Read) -> Result<Vec<u8>> {
         let mut data = vec![0; self.index_len as usize];
         file.read_exact(&mut data)?;
-        if Sha256::digest(&data)[..] != self.index {
+        self.check_index(&data)?;
+        Ok(data)
+    }
+
+    fn check_index(&self, bytes: &[u8]) -> Result<()> {
+        if Sha256::digest(bytes)[..] != self.index {
             return Err(Error::Invalid("KENRICH index checksum mismatch".into()));
         }
-        Ok(data)
+        Ok(())
     }
 }
 
@@ -283,7 +368,7 @@ impl DatabaseBuilder {
     }
 }
 
-fn set_key(set: &GeneSet) -> (&str, &str) {
+fn set_key<M>(set: &GeneSet<M>) -> (&str, &str) {
     (&set.collection, &set.id)
 }
 
@@ -291,7 +376,7 @@ fn sorted_unique<T: Ord>(values: &[T]) -> bool {
     values.windows(2).all(|pair| pair[0] < pair[1])
 }
 
-impl Database {
+impl<M: AsRef<[GeneId]>> Database<M> {
     pub fn species(&self) -> &Species {
         &self.species
     }
@@ -301,7 +386,7 @@ impl Database {
     pub fn genes(&self) -> &[String] {
         &self.genes
     }
-    pub fn sets(&self) -> &[GeneSet] {
+    pub fn sets(&self) -> &[GeneSet<M>] {
         &self.sets
     }
     pub fn ontology(&self) -> Option<&Ontology> {
@@ -376,7 +461,9 @@ impl Database {
             .windows(2)
             .any(|pair| set_key(&pair[0]) >= set_key(&pair[1]))
             || self.sets.iter().any(|set| {
-                !valid_label(&set.id) || !valid_label(&set.collection) || !valid_ids(&set.members)
+                !valid_label(&set.id)
+                    || !valid_label(&set.collection)
+                    || !valid_ids(set.members.as_ref())
             })
         {
             return Err(Error::Invalid(
@@ -425,6 +512,32 @@ impl Database {
         }
     }
 
+    fn from_parts(
+        metadata: DatabaseMetadata,
+        genes: Vec<String>,
+        aliases: BTreeMap<String, BTreeMap<String, Vec<GeneId>>>,
+        sets: Vec<GeneSet<M>>,
+        ontology: Option<Ontology>,
+    ) -> Result<Self> {
+        let db = Self {
+            species: metadata.species.clone(),
+            genes,
+            aliases,
+            sets,
+            resources: metadata.resources.clone(),
+            ontology,
+        };
+        db.validate()?;
+        if db.metadata() != metadata {
+            return Err(Error::Invalid(
+                "KENRICH inspection metadata does not match the database".into(),
+            ));
+        }
+        Ok(db)
+    }
+}
+
+impl Database {
     /// Reads and verifies the index section without loading member arrays.
     /// Use `open` to verify the entire database, including memberships.
     pub fn inspect(path: impl AsRef<Path>) -> Result<DatabaseMetadata> {
@@ -432,8 +545,10 @@ impl Database {
         struct IndexSummary {
             metadata: DatabaseMetadata,
         }
-        let mut file = BufReader::new(File::open(path)?);
-        let sections = SectionHeader::read(&mut file)?;
+        let file = File::open(path)?;
+        let length = file.metadata()?.len();
+        let mut file = BufReader::new(file);
+        let sections = SectionHeader::read(&mut file, length)?;
         let summary: IndexSummary = serde_json::from_slice(&sections.index(&mut file)?)?;
         if summary.metadata.format_version != VERSION {
             return Err(Error::Invalid("KENRICH version mismatch".into()));
@@ -443,22 +558,18 @@ impl Database {
 
     /// Opens an owned snapshot and verifies the structure and both section digests.
     pub fn open(path: impl AsRef<Path>) -> Result<Self> {
-        let mut file = BufReader::new(File::open(path)?);
-        let sections = SectionHeader::read(&mut file)?;
+        let file = File::open(path)?;
+        let length = file.metadata()?.len();
+        Self::from_reader(BufReader::new(file), length)
+    }
+
+    /// Read a complete KENRICH snapshot. Supply its exact encoded byte length.
+    pub fn from_reader(mut file: impl Read, length: u64) -> Result<Self> {
+        let sections = SectionHeader::read(&mut file, length)?;
         let payload = sections.index(&mut file)?;
         let decoded: DatabasePayload = serde_json::from_slice(&payload)?;
         drop(payload);
-        let expected = decoded.sets.iter().try_fold(0_u64, |total, set| {
-            if set.count > decoded.genes.len() {
-                return None;
-            }
-            total.checked_add((set.count as u64).checked_mul(4)?)
-        });
-        if expected != Some(sections.memberships_len) {
-            return Err(Error::Invalid(
-                "KENRICH set cardinality does not match the membership section".into(),
-            ));
-        }
+        decoded.check_cardinalities(sections.memberships_len)?;
         let mut hasher = Sha256::new();
         let mut storage = [0_u8; 16 * 1024];
         let mut sets = Vec::with_capacity(decoded.sets.len());
@@ -485,23 +596,136 @@ impl Database {
                 "KENRICH membership checksum or length mismatch".into(),
             ));
         }
-        let db = Self {
-            species: decoded.metadata.species.clone(),
-            genes: decoded.genes,
-            aliases: decoded.aliases,
+        Self::from_parts(
+            decoded.metadata,
+            decoded.genes,
+            decoded.aliases,
             sets,
-            resources: decoded.metadata.resources.clone(),
-            ontology: decoded.ontology,
-        };
-        db.validate()?;
-        if db.metadata() != decoded.metadata {
-            return Err(Error::Invalid(
-                "KENRICH inspection metadata does not match the database".into(),
-            ));
-        }
-        Ok(db)
+            decoded.ontology,
+        )
     }
 
+    fn into_memberships(self) -> MappedDatabase {
+        Database {
+            species: self.species,
+            genes: self.genes,
+            aliases: self.aliases,
+            resources: self.resources,
+            ontology: self.ontology,
+            sets: self
+                .sets
+                .into_iter()
+                .map(|set| GeneSet {
+                    id: set.id,
+                    collection: set.collection,
+                    name: set.name,
+                    description: set.description,
+                    members: Memberships(MemberStorage::Owned(set.members)),
+                })
+                .collect(),
+        }
+    }
+
+    /// Prefer verified file mappings, falling back to the owned reader on ordinary
+    /// writable files and platforms without an OS-backed immutability check.
+    pub fn open_prefer_mapped(path: impl AsRef<Path>) -> Result<MappedDatabase> {
+        let file = File::open(path)?;
+        let length = file.metadata()?.len();
+        match mapping_options(&file, length)?.map_if_safe(&file) {
+            Ok(map) => MappedDatabase::from_mapping(map),
+            Err(error) if error.not_safe() || error.not_supported() => {
+                Ok(Self::from_reader(BufReader::new(file), length)?.into_memberships())
+            }
+            Err(error) => Err(std::io::Error::from(error).into()),
+        }
+    }
+
+    /// Open a user-managed immutable file with a read-only mapping.
+    ///
+    /// # Safety
+    ///
+    /// From opening the file until every returned database and cloned membership
+    /// is dropped, nothing may modify or truncate the opened file, including
+    /// through an alias, existing writable descriptor, or another process.
+    /// Replacing the pathname by an atomic rename of a separate file is allowed.
+    /// Use `open_prefer_mapped` when the file's immutability cannot be guaranteed.
+    pub unsafe fn open_mapped_immutable(path: impl AsRef<Path>) -> Result<MappedDatabase> {
+        let file = File::open(path)?;
+        let length = file.metadata()?.len();
+        // SAFETY: the caller guarantees immutability of the opened file for the
+        // entire lifetime of the map, and mapping_options bounds the region.
+        let map = unsafe { mapping_options(&file, length)?.map(&file)? };
+        MappedDatabase::from_mapping(map)
+    }
+}
+
+fn mapping_options(file: &File, length: u64) -> Result<MmapOptions> {
+    if !file.metadata()?.is_file()
+        || !(HEADER_LEN..=HEADER_LEN + MAX_PAYLOAD + MAX_MEMBERS).contains(&length)
+    {
+        return Err(Error::Invalid(
+            "invalid KENRICH file or length for mapping".into(),
+        ));
+    }
+    let mut options = MmapOptions::new();
+    options.len(length as usize);
+    Ok(options)
+}
+
+impl MappedDatabase {
+    /// Whether this snapshot borrows membership arrays from its mapping.
+    pub fn has_mapped_memberships(&self) -> bool {
+        self.sets.first().is_some_and(|set| set.members.is_mapped())
+    }
+
+    fn from_mapping(map: Mmap) -> Result<Self> {
+        let length = map.len() as u64;
+        let mut tail: &[u8] = &map;
+        let sections = SectionHeader::read(&mut tail, length)?;
+        let (index, members) = tail.split_at(sections.index_len as usize);
+        if !cfg!(target_endian = "little")
+            || members.as_ptr().align_offset(align_of::<GeneId>()) != 0
+        {
+            // Legacy v1 writers did not align the section. Decode instead of casting it.
+            return Ok(Database::from_reader(&map[..], length)?.into_memberships());
+        }
+        sections.check_index(index)?;
+        if Sha256::digest(members)[..] != sections.memberships {
+            return Err(Error::Invalid(
+                "KENRICH membership checksum or length mismatch".into(),
+            ));
+        }
+        let decoded: DatabasePayload = serde_json::from_slice(index)?;
+        decoded.check_cardinalities(sections.memberships_len)?;
+        let map = Arc::new(map);
+        let mut offset = HEADER_LEN as usize + sections.index_len as usize;
+        let mut sets = Vec::with_capacity(decoded.sets.len());
+        for set in decoded.sets {
+            let members = Memberships(MemberStorage::Mapped {
+                file: Arc::clone(&map),
+                offset,
+                count: set.count,
+            });
+            offset += set.count * size_of::<GeneId>();
+            sets.push(GeneSet {
+                id: set.id,
+                collection: set.collection,
+                name: set.name,
+                description: set.description,
+                members,
+            });
+        }
+        Self::from_parts(
+            decoded.metadata,
+            decoded.genes,
+            decoded.aliases,
+            sets,
+            decoded.ontology,
+        )
+    }
+}
+
+impl<M: AsRef<[GeneId]>> Database<M> {
     /// Publishes an immutable snapshot. An existing destination is preserved.
     pub fn save(&self, path: impl AsRef<Path>) -> Result<()> {
         let index = IndexView {
@@ -516,19 +740,23 @@ impl Database {
                     collection: &set.collection,
                     name: &set.name,
                     description: &set.description,
-                    count: set.members.len(),
+                    count: set.members.as_ref().len(),
                 })
                 .collect(),
             ontology: &self.ontology,
         };
         let mut payload = BoundedPayload(Vec::new());
         serde_json::to_writer(&mut payload, &index)?;
-        let BoundedPayload(payload) = payload;
+        let BoundedPayload(mut payload) = payload;
+        // JSON permits trailing whitespace. Align the membership section within
+        // the existing v1 layout without introducing another format version.
+        let aligned_len = payload.len().next_multiple_of(align_of::<GeneId>());
+        payload.resize(aligned_len, b' ');
         let memberships_len = self
             .sets
             .iter()
             .try_fold(0_u64, |total, set| {
-                total.checked_add((set.members.len() as u64).checked_mul(4)?)
+                total.checked_add((set.members.as_ref().len() as u64).checked_mul(4)?)
             })
             .filter(|&len| len <= MAX_MEMBERS)
             .ok_or_else(|| Error::Invalid("KENRICH memberships exceed 512 MiB".into()))?;
@@ -545,7 +773,7 @@ impl Database {
         let mut hasher = Sha256::new();
         let mut scratch = Vec::with_capacity(16 * 1024);
         for set in &self.sets {
-            for chunk in set.members.chunks(4096) {
+            for chunk in set.members.as_ref().chunks(4096) {
                 scratch.clear();
                 scratch.extend(chunk.iter().flat_map(|key| key.to_le_bytes()));
                 hasher.update(&scratch);

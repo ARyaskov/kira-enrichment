@@ -30,7 +30,8 @@ mod ora;
 pub mod stats;
 
 pub use database::{
-    Database, DatabaseBuilder, DatabaseMetadata, GeneSet, Mapping, Resource, Species,
+    Database, DatabaseBuilder, DatabaseMetadata, GeneSet, MappedDatabase, Mapping, Memberships,
+    Resource, Species,
 };
 pub use ora::{GeneUniverse, OraOptions, OraResult, ora, ora_batch};
 

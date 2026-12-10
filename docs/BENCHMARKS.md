@@ -54,3 +54,9 @@ GSEApy 1.3.2 and PyFgsea 0.2.0 were compared with the same 200-gene ranking and 
 A single comparison recorded 19.8 ms for the native CLI, 184.5 ms for the GSEApy call, and 21.3 ms for the PyFgsea call. The native time includes subprocess startup and file access, and Python import and fixture preparation are outside the competitor timings. PyFgsea used a smaller NES null sample. These measurements do not establish performance ratios at equivalent accuracy. RSS was unmeasured in this fixture.
 
 On a 24-gene unweighted rare-event example, the exact sign-conditional p-value was 0.00020024. The native multilevel estimate was 0.00016205, compared with 0.00022846 from GSEApy and 0.00008935 from PyFgsea using different seeds. See [raw comparator measurements](../benchmarks/gsea-comparators.json) and the [reproduction script](../tools/validate_gsea_comparators.py).
+
+## Verified KENRICH mmap startup
+
+On Linux x86_64 (Intel Core i7-12700, Rust 1.100.1), the reader verified the pinned yeast GO snapshot with 8,210 sets and 379,883 memberships. Across five paired runs on the same sealed in-memory file, median open time was 139.47 ms for owned loading and 128.57 ms for mmap. Process peak RSS was 122,216 KiB and 124,104 KiB respectively. The mmap path avoided copying the membership arrays, but process peak RSS was higher in this workload. Both readers still read and validate all sections and decode the ontology.
+
+To reproduce, compile an aligned KENRICH snapshot from the pinned inputs above, build `cargo build --release --example kenrich_open`, and run `python3 scripts/benchmark/kenrich_open.py target/release/examples/kenrich_open yeast.kenrich` on Linux. This is a warm sealed-file comparison. It does not predict cold-storage behavior or RSS across several processes. [Raw measurements](../benchmarks/kenrich-mmap-yeast.json)

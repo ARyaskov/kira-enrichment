@@ -8,13 +8,13 @@ use crate::{
 };
 
 /// An explicit experimental universe, bound to the database that assigned its keys.
-pub struct GeneUniverse<'a> {
-    database: &'a Database,
+pub struct GeneUniverse<'a, M = Vec<GeneId>> {
+    database: &'a Database<M>,
     genes: Vec<GeneId>,
 }
 
-impl<'a> GeneUniverse<'a> {
-    pub fn new(database: &'a Database, mut genes: Vec<GeneId>) -> Result<Self> {
+impl<'a, M: AsRef<[GeneId]>> GeneUniverse<'a, M> {
+    pub fn new(database: &'a Database<M>, mut genes: Vec<GeneId>) -> Result<Self> {
         normalize(database, &mut genes)?;
         if genes.is_empty() {
             return Err(Error::Invalid("gene universe is empty".into()));
@@ -27,7 +27,7 @@ impl<'a> GeneUniverse<'a> {
     }
 }
 
-fn normalize(database: &Database, genes: &mut Vec<GeneId>) -> Result<()> {
+fn normalize(database: &Database<impl AsRef<[GeneId]>>, genes: &mut Vec<GeneId>) -> Result<()> {
     genes.sort_unstable();
     genes.dedup();
     if genes.last().is_some_and(|&id| database.gene(id).is_none()) {
@@ -87,8 +87,8 @@ pub struct OraResult<'a> {
     pub genes: Vec<GeneId>,
 }
 
-pub fn ora<'a>(
-    universe: &GeneUniverse<'a>,
+pub fn ora<'a, M: AsRef<[GeneId]>>(
+    universe: &GeneUniverse<'a, M>,
     foreground: &[GeneId],
     options: &OraOptions,
 ) -> Result<Vec<OraResult<'a>>> {
@@ -132,26 +132,27 @@ pub fn ora<'a>(
         if !options.collections.is_empty() && !options.collections.contains(&set.collection) {
             continue;
         }
-        let dense = use_bitmap(set.members.len()) && universe_bitmap.is_some();
+        let members = set.members.as_ref();
+        let dense = use_bitmap(members.len()) && universe_bitmap.is_some();
         if dense {
             bitmap_scratch.resize(words, 0);
             bitmap_scratch.fill(0);
-            for &id in &set.members {
+            for &id in members {
                 bitmap_scratch[id as usize / 64] |= 1 << (id % 64);
             }
         }
         let effective = match &universe_bitmap {
-            _ if full_dictionary => set.members.len(),
+            _ if full_dictionary => members.len(),
             Some(bits) if dense => {
                 hardware::bitmap_overlap_detected(backend, &bitmap_scratch, bits)
             }
-            _ => intersect(&set.members, &universe.genes).count(),
+            _ => intersect(members, &universe.genes).count(),
         };
         if !(options.min_size..=options.max_size).contains(&effective) {
             continue;
         }
         // Evidence is collected in canonical order, even for dense counts.
-        let genes: Vec<_> = intersect(&set.members, &selected).collect();
+        let genes: Vec<_> = intersect(members, &selected).collect();
         let overlap = genes.len();
         let key = (effective, overlap);
         let probability = if let Some(&value) = probability_cache.get(&key) {
@@ -181,7 +182,7 @@ pub fn ora<'a>(
             name: &set.name,
             population: n,
             foreground: draws,
-            original_size: set.members.len(),
+            original_size: members.len(),
             effective_size: effective,
             overlap,
             expected_overlap: draws as f64 * background_ratio,
@@ -257,8 +258,8 @@ pub(crate) fn intersect<'a>(
 ///
 /// Each job has its own testing family, with the collection scope selected
 /// by `options`. Foreground keys must belong to their paired universe's database.
-pub fn ora_batch<'a>(
-    jobs: &[(&GeneUniverse<'a>, &[GeneId])],
+pub fn ora_batch<'a, M: AsRef<[GeneId]> + Sync>(
+    jobs: &[(&GeneUniverse<'a, M>, &[GeneId])],
     options: &OraOptions,
     threads: usize,
 ) -> Result<Vec<Vec<OraResult<'a>>>> {
@@ -267,7 +268,7 @@ pub fn ora_batch<'a>(
             "ORA batch requires between 1 and 64 threads".into(),
         ));
     }
-    let analyze = |jobs: &[(&GeneUniverse<'a>, &[GeneId])]| -> Result<Vec<_>> {
+    let analyze = |jobs: &[(&GeneUniverse<'a, M>, &[GeneId])]| -> Result<Vec<_>> {
         jobs.iter()
             .map(|(universe, foreground)| ora(universe, foreground, options))
             .collect()

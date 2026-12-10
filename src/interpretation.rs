@@ -86,7 +86,7 @@ fn term(row: &OraResult<'_>) -> Term {
 }
 
 fn selected<'a, 'b>(
-    db: &'a Database,
+    db: &'a Database<impl AsRef<[GeneId]>>,
     rows: &'b [OraResult<'_>],
     cutoff: f64,
 ) -> Result<Vec<(&'b OraResult<'b>, &'a [GeneId])>> {
@@ -97,7 +97,7 @@ fn selected<'a, 'b>(
         .map(|set| {
             (
                 (set.collection.as_str(), set.id.as_str()),
-                set.members.as_slice(),
+                set.members.as_ref(),
             )
         })
         .collect();
@@ -155,7 +155,7 @@ fn selected<'a, 'b>(
 /// Greedily assign each significant term to the first similar representative.
 /// Significance order is adjusted log p-value, log p-value, collection, and ID.
 pub fn simplify(
-    db: &Database,
+    db: &Database<impl AsRef<[GeneId]>>,
     rows: &[OraResult<'_>],
     adjusted_cutoff: f64,
     jaccard_cutoff: f64,
@@ -177,7 +177,7 @@ pub enum Similarity {
 
 /// Reduce significant results without changing their original statistical family.
 pub fn simplify_with(
-    db: &Database,
+    db: &Database<impl AsRef<[GeneId]>>,
     rows: &[OraResult<'_>],
     adjusted_cutoff: f64,
     similarity_cutoff: f64,
@@ -231,7 +231,7 @@ pub fn simplify_with(
 
 /// Construct an undirected network of significant terms using full gene sets.
 pub fn network(
-    db: &Database,
+    db: &Database<impl AsRef<[GeneId]>>,
     rows: &[OraResult<'_>],
     adjusted_cutoff: f64,
     jaccard_cutoff: f64,
@@ -294,7 +294,11 @@ impl Network {
 }
 
 /// Describe significant terms using only their recorded ORA evidence.
-pub fn interpret(db: &Database, rows: &[OraResult<'_>], adjusted_cutoff: f64) -> Result<String> {
+pub fn interpret(
+    db: &Database<impl AsRef<[GeneId]>>,
+    rows: &[OraResult<'_>],
+    adjusted_cutoff: f64,
+) -> Result<String> {
     let rows = selected(db, rows, adjusted_cutoff)?;
     if rows.is_empty() {
         return Ok("No terms met the adjusted p-value cutoff.\n".into());
@@ -312,7 +316,11 @@ pub fn interpret(db: &Database, rows: &[OraResult<'_>], adjusted_cutoff: f64) ->
 }
 
 /// Draw up to twenty significant terms in log-adjusted-p order.
-pub fn dotplot_svg(db: &Database, rows: &[OraResult<'_>], cutoff: f64) -> Result<String> {
+pub fn dotplot_svg(
+    db: &Database<impl AsRef<[GeneId]>>,
+    rows: &[OraResult<'_>],
+    cutoff: f64,
+) -> Result<String> {
     let selected = selected(db, rows, cutoff)?;
     let shown = &selected[..selected.len().min(20)];
     let height = 130 + shown.len() * 28;
@@ -378,7 +386,7 @@ pub fn dotplot_svg(db: &Database, rows: &[OraResult<'_>], cutoff: f64) -> Result
 
 /// Produce a self-contained HTML table and evidence summary.
 pub fn report_html(
-    db: &Database,
+    db: &Database<impl AsRef<[GeneId]>>,
     rows: &[OraResult<'_>],
     adjusted_cutoff: f64,
     jaccard_cutoff: f64,

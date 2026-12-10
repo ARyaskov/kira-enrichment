@@ -7,8 +7,9 @@ use std::{
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use kira_enrichment::{
-    Database, DatabaseBuilder, Error, GeneId, GeneUniverse, Mapping, OraOptions, OraResult,
-    Resource, Result, Species, gsea, hardware, interpretation, knowledge, ora, ora_batch,
+    Database, DatabaseBuilder, Error, GeneId, GeneUniverse, MappedDatabase, Mapping, Memberships,
+    OraOptions, OraResult, Resource, Result, Species, gsea, hardware, interpretation, knowledge,
+    ora, ora_batch,
     stats::{self, Adjustment, Alternative},
 };
 use serde::{Deserialize, Serialize};
@@ -469,14 +470,14 @@ fn write_provenance(out: &Path, stage: &str, info: &Value) -> Result<()> {
     )
 }
 
-fn namespace<'a>(query: &'a Query, db: &'a Database) -> &'a str {
+fn namespace<'a>(query: &'a Query, db: &'a MappedDatabase) -> &'a str {
     query
         .id_type
         .as_deref()
         .unwrap_or(&db.species().canonical_namespace)
 }
 
-fn genes(db: &Database, namespace: &str, path: &Path) -> Result<Vec<GeneId>> {
+fn genes(db: &MappedDatabase, namespace: &str, path: &Path) -> Result<Vec<GeneId>> {
     input::gene_list(path)?
         .iter()
         .map(|id| db.resolve_required(namespace, id))
@@ -527,11 +528,11 @@ fn checked_output(path: &Path) -> Result<()> {
     Ok(())
 }
 
-fn names<'a>(db: &'a Database, genes: &[GeneId]) -> Vec<&'a str> {
+fn names<'a>(db: &'a MappedDatabase, genes: &[GeneId]) -> Vec<&'a str> {
     genes.iter().filter_map(|&id| db.gene(id)).collect()
 }
 
-fn provenance(query: &Query, db: &Database, paths: &[(&str, &Path)]) -> Result<Value> {
+fn provenance(query: &Query, db: &MappedDatabase, paths: &[(&str, &Path)]) -> Result<Value> {
     let mut inputs = BTreeMap::new();
     for &(key, path) in paths
         .iter()
@@ -548,6 +549,7 @@ fn provenance(query: &Query, db: &Database, paths: &[(&str, &Path)]) -> Result<V
         "tool_version": env!("CARGO_PKG_VERSION"),
         "species": db.species(),
         "resources": db.resources(),
+        "database_memberships": if db.has_mapped_memberships() { "mapped" } else { "owned" },
         "identifier_namespace": namespace(query, db),
         "mapping_policy": "exact; reject unidentified or ambiguous",
         "universe_policy": "explicit; retain mapped unannotated genes",
@@ -771,9 +773,9 @@ fn run_db(command: DbCommand) -> Result<()> {
         DbCommand::Inspect { path } | DbCommand::List { path } => {
             print_json(&Database::inspect(path)?)
         }
-        DbCommand::Validate { path } => print_json(&Database::open(path)?.metadata()),
+        DbCommand::Validate { path } => print_json(&Database::open_prefer_mapped(path)?.metadata()),
         DbCommand::Export { path } => {
-            let db = Database::open(path)?;
+            let db = Database::open_prefer_mapped(path)?;
             let sets: Vec<_> = db
                 .sets()
                 .iter()
@@ -787,8 +789,8 @@ fn run_db(command: DbCommand) -> Result<()> {
             print_json(&json!({"database": db.metadata(), "sets": sets}))
         }
         DbCommand::Compare { left, right } => {
-            let a = Database::open(left)?;
-            let b = Database::open(right)?;
+            let a = Database::open_prefer_mapped(left)?;
+            let b = Database::open_prefer_mapped(right)?;
             if a.species().taxonomy_id != b.species().taxonomy_id
                 || a.species().canonical_namespace != b.species().canonical_namespace
             {
@@ -796,7 +798,7 @@ fn run_db(command: DbCommand) -> Result<()> {
                     "database comparison requires the same taxon and canonical namespace".into(),
                 ));
             }
-            let keyed = |sets: &[kira_enrichment::GeneSet]| {
+            let keyed = |sets: &[kira_enrichment::GeneSet<Memberships>]| {
                 sets.iter()
                     .map(|s| (s.collection.clone(), s.id.clone()))
                     .collect::<BTreeSet<_>>()
@@ -824,10 +826,10 @@ fn run_db(command: DbCommand) -> Result<()> {
 }
 
 fn find_set<'a>(
-    db: &'a Database,
+    db: &'a MappedDatabase,
     collection: &str,
     term: &str,
-) -> Result<&'a kira_enrichment::GeneSet> {
+) -> Result<&'a kira_enrichment::GeneSet<Memberships>> {
     let pos = db
         .sets()
         .binary_search_by(|set| (set.collection.as_str(), set.id.as_str()).cmp(&(collection, term)))
@@ -835,7 +837,7 @@ fn find_set<'a>(
     Ok(&db.sets()[pos])
 }
 
-fn ora_row(db: &Database, row: &OraResult<'_>) -> Value {
+fn ora_row(db: &MappedDatabase, row: &OraResult<'_>) -> Value {
     let mut value = json!(row);
     value["genes"] = json!(names(db, &row.genes));
     value
@@ -848,7 +850,7 @@ fn significant(row: &OraResult<'_>, fdr: f64) -> bool {
 fn checked_ora(analysis: &Analysis, options: &OraArgs, path: &Path) -> Result<()> {
     options.check()?;
     input::require_one_stdin(&[&analysis.universe, path])?;
-    let db = Database::open(&analysis.query.db)?;
+    let db = Database::open_prefer_mapped(&analysis.query.db)?;
     let ns = namespace(&analysis.query, &db);
     let universe = GeneUniverse::new(&db, genes(&db, ns, &analysis.universe)?)?;
     let result = ora(&universe, &genes(&db, ns, path)?, &options.options())?;
@@ -942,7 +944,7 @@ fn result_rows(input: &Path) -> Result<Value> {
 }
 
 fn evidence(args: EvidenceArgs, artifact: EvidenceArtifact) -> Result<()> {
-    let db = Database::open(&args.db)?;
+    let db = Database::open_prefer_mapped(&args.db)?;
     let saved: Vec<SavedResult> = serde_json::from_value(result_rows(&args.input)?)?;
     let mut seen = BTreeSet::new();
     let rows = saved
@@ -1071,7 +1073,11 @@ fn ora_metadata(options: &OraArgs) -> Value {
     })
 }
 
-fn write_universe(out: &Path, db: &Database, universe: &GeneUniverse<'_>) -> Result<()> {
+fn write_universe(
+    out: &Path,
+    db: &MappedDatabase,
+    universe: &GeneUniverse<'_, Memberships>,
+) -> Result<()> {
     let identifiers = names(db, universe.genes()).join("\n");
     write_text(
         &out.join("effective_universe.tsv"),
@@ -1115,7 +1121,7 @@ impl<'db> GroupResult<'db> {
 
 fn write_ora_table(
     path: &Path,
-    db: &Database,
+    db: &MappedDatabase,
     groups: &[GroupView<'_, '_>],
     cutoff: Option<f64>,
 ) -> Result<()> {
@@ -1195,7 +1201,7 @@ fn write_ora_table(
 
 fn group_output(
     out: Option<&Path>,
-    db: &Database,
+    db: &MappedDatabase,
     groups: &[GroupResult<'_>],
     info: &Value,
     fdr: f64,
@@ -1259,7 +1265,7 @@ fn run_markers(
     let marker_summary =
         marker_summary.or_else(|| discovered_summary.is_file().then_some(discovered_summary));
     input::require_one_stdin(&[&analysis.universe, &marker_file])?;
-    let db = Database::open(&analysis.query.db)?;
+    let db = Database::open_prefer_mapped(&analysis.query.db)?;
     let ns = namespace(&analysis.query, &db);
     let universe = GeneUniverse::new(&db, genes(&db, ns, &analysis.universe)?)?;
     let mut table = input::table(&marker_file)?;
@@ -1477,7 +1483,7 @@ fn compare(
             "global comparison cannot use per-collection adjustment".into(),
         ));
     }
-    let db = Database::open(&query.db)?;
+    let db = Database::open_prefer_mapped(&query.db)?;
     let ns = namespace(&query, &db);
     let groups = read_manifest(&manifest, "genes")?;
     let mut planned = Vec::new();
@@ -1549,14 +1555,18 @@ fn compare(
     )
 }
 
-fn resolved_ranking(db: &Database, namespace: &str, path: &Path) -> Result<Vec<(GeneId, f64)>> {
+fn resolved_ranking(
+    db: &MappedDatabase,
+    namespace: &str,
+    path: &Path,
+) -> Result<Vec<(GeneId, f64)>> {
     input::ranking(path)?
         .into_iter()
         .map(|(gene, score)| Ok((db.resolve_required(namespace, &gene)?, score)))
         .collect()
 }
 
-fn gsea_rows(db: &Database, results: &[gsea::GseaResult]) -> Result<Vec<Value>> {
+fn gsea_rows(db: &MappedDatabase, results: &[gsea::GseaResult]) -> Result<Vec<Value>> {
     let mut rows = Vec::with_capacity(results.len());
     for row in results {
         let set = find_set(db, &row.collection, &row.id)?;
@@ -1594,7 +1604,7 @@ fn compare_rankings(args: CompareArgs, method: gsea::GseaMethod) -> Result<()> {
             "ranked comparison uses joint families and standard signed GSEA scores".into(),
         ));
     }
-    let db = Database::open(&args.query.db)?;
+    let db = Database::open_prefer_mapped(&args.query.db)?;
     let ns = namespace(&args.query, &db);
     let groups = read_manifest(&args.manifest, "ranking")?;
     let global = matches!(args.scope, CompareScope::Global);
@@ -1650,6 +1660,7 @@ fn compare_rankings(args: CompareArgs, method: gsea::GseaMethod) -> Result<()> {
         "max_size": options.max_size,
         "collections": options.collections,
         "weight": options.weight,
+        "inference_score_order": if options.weight == 0.0 { "integer-scaled running-sum order" } else { "weighted ES rounded to 2^-42" },
         "permutations": options.permutations,
         "seed": options.seed,
         "fdr": args.options.fdr,
@@ -1712,7 +1723,7 @@ fn run_gsea(args: GseaArgs, forced: Option<GseaMethod>) -> Result<()> {
         ));
     }
     input::require_one_stdin(&[&args.analysis.universe, &args.ranking])?;
-    let db = Database::open(&args.analysis.query.db)?;
+    let db = Database::open_prefer_mapped(&args.analysis.query.db)?;
     let ns = namespace(&args.analysis.query, &db);
     let universe = GeneUniverse::new(&db, genes(&db, ns, &args.analysis.universe)?)?;
     let ranking = resolved_ranking(&db, ns, &args.ranking)?;
@@ -1778,7 +1789,8 @@ fn run_gsea(args: GseaArgs, forced: Option<GseaMethod>) -> Result<()> {
     info["analysis"] = json!({
         "method": format!("{:?}", method), "null": "competitive uniform size-matched gene sets",
         "score_type": format!("{:?}", options.score_type), "seed": options.seed,
-        "weight": options.weight, "permutations": options.permutations, "fdr": args.fdr,
+        "weight": options.weight,
+        "inference_score_order": if options.weight == 0.0 { "integer-scaled running-sum order" } else { "weighted ES rounded to 2^-42" }, "permutations": options.permutations, "fdr": args.fdr,
         "rng": "SplitMix64 with rejection for bounded draws",
         "estimated_workspace_limit_mib": args.memory_limit,
         "multilevel": if method == gsea::GseaMethod::Multilevel { Some(json!({
@@ -1899,7 +1911,7 @@ pub fn run(cli: Cli) -> Result<()> {
             query,
             genes: source,
         } => {
-            let db = Database::open(&query.db)?;
+            let db = Database::open_prefer_mapped(&query.db)?;
             let ns = namespace(&query, &db);
             let mapped: Vec<_> = input::gene_list(&source)?
                 .iter()
@@ -1918,7 +1930,7 @@ pub fn run(cli: Cli) -> Result<()> {
             print_json(&json!({"species": db.species(), "input_namespace": ns, "mappings": mapped}))
         }
         Command::Universe { query, universe } => {
-            let db = Database::open(&query.db)?;
+            let db = Database::open_prefer_mapped(&query.db)?;
             let universe = GeneUniverse::new(&db, genes(&db, namespace(&query, &db), &universe)?)?;
             print_json(&json!({"species": db.species(), "genes": names(&db, universe.genes())}))
         }
@@ -1927,7 +1939,7 @@ pub fn run(cli: Cli) -> Result<()> {
             collection,
             term,
         } => {
-            let db = Database::open(db)?;
+            let db = Database::open_prefer_mapped(db)?;
             let sets: Vec<_> = db
                 .sets()
                 .iter()
@@ -1949,7 +1961,7 @@ pub fn run(cli: Cli) -> Result<()> {
             collection,
             term,
         } => {
-            let db = Database::open(db)?;
+            let db = Database::open_prefer_mapped(db)?;
             let set = find_set(&db, &collection, &term)?;
             print_json(
                 &json!({"collection": collection, "id": term, "genes": names(&db, &set.members)}),
@@ -1963,7 +1975,7 @@ pub fn run(cli: Cli) -> Result<()> {
             left,
             right,
         } => {
-            let db = Database::open(db)?;
+            let db = Database::open_prefer_mapped(db)?;
             let a = find_set(&db, &collection, &left)?;
             let b = find_set(&db, &collection, &right)?;
             let jaccard = interpretation::jaccard(&a.members, &b.members);
@@ -1979,7 +1991,7 @@ pub fn run(cli: Cli) -> Result<()> {
             }))
         }
         Command::SemanticSimilarity { db, left, right } => {
-            let db = Database::open(db)?;
+            let db = Database::open_prefer_mapped(db)?;
             let graph = db
                 .ontology()
                 .ok_or_else(|| Error::Invalid("database has no GO ontology".into()))?;
@@ -2054,7 +2066,7 @@ pub fn run(cli: Cli) -> Result<()> {
             ExplainedMethod::Database => json!({
                 "format": "KENRICH v1", "identity": "single taxon, explicit namespaces, exact identifiers",
                 "integrity": "index SHA-256 and membership SHA-256",
-                "startup": "owned decoded snapshot for analysis",
+                "startup": "verified mapped membership arrays when the OS guarantees immutability; owned fallback",
             }),
         }),
         Command::Adjust { method, p } => {
@@ -2072,7 +2084,7 @@ pub fn run(cli: Cli) -> Result<()> {
 }
 
 fn ontology_query(db: &Path, term: &str, ancestors: bool) -> Result<()> {
-    let db = Database::open(db)?;
+    let db = Database::open_prefer_mapped(db)?;
     let ontology = db
         .ontology()
         .ok_or_else(|| Error::Invalid("database has no GO ontology".into()))?;
