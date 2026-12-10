@@ -19,6 +19,8 @@ jobs:
     uses: ./.github/workflows/security.yml
   statistics:
     uses: ./.github/workflows/statistics.yml
+  parser-fuzz:
+    uses: ./.github/workflows/fuzz.yml
   metadata:
     runs-on: ubuntu-latest
     steps:
@@ -39,7 +41,7 @@ jobs:
           PY
           test "$(rustc --version | cut -d ' ' -f 2)" = 1.100.1
   builds:
-    needs: [ci, security, statistics, metadata]
+    needs: [ci, security, statistics, parser-fuzz, metadata]
     strategy:
       fail-fast: false
       matrix:

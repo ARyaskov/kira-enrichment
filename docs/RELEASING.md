@@ -8,7 +8,7 @@ The release workflow is gated by the production validation inventory. The readin
 
 Third-party Actions are pinned to immutable commits. At authoring time the upstream releases were checkout v7.0.1, upload-artifact v7.0.2, download-artifact v8.0.2, and crates-io-auth-action v1.0.6. Check their upstream release notes and commit identities before changing pins.
 
-`statistics.yml` runs the SciPy and integer CLI oracle and the synthetic rare-tail fixture. `benchmarks.yml` captures repeat synthetic workloads. The workflows have not run on GitHub in this checkout. Actionlint 1.7.12 passed locally using the verified upstream archive. No local or hosted runner execution of these workflows was completed.
+`statistics.yml` runs the SciPy and integer CLI oracle, GSEA comparators and seeded multilevel calibration. `fuzz.yml` runs Linux AddressSanitizer parser checks on pull requests and release builds, with larger manual and scheduled campaigns and a scoped Miri job. `benchmarks.yml` captures repeat synthetic workloads. The workflows have not run on GitHub in this checkout. Actionlint 1.7.12 passed locally using the verified upstream archive. No local or hosted runner execution of these workflows was completed.
 
 ## Release prerequisites
 

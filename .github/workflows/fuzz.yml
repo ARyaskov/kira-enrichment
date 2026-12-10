@@ -1,0 +1,54 @@
+name: Parser fuzzing
+
+on:
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+  schedule:
+    - cron: '19 3 * * 2'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fuzz-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  parser-asan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install pinned fuzz tools
+        run: |
+          rustup toolchain install nightly-2026-10-13 --profile minimal
+          cargo +1.100.1 install --locked cargo-fuzz --version 0.13.2
+      - name: Verify the fuzz lockfile
+        run: cargo +nightly-2026-10-13 metadata --locked --manifest-path fuzz/Cargo.toml --format-version 1 > /dev/null
+      - name: Build the production CLI for the synthetic KENRICH seed
+        run: cargo +1.100.1 build --locked --bin kira-enrichment
+      - name: Run the bounded parser suite
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          if [[ "$EVENT_NAME" == "schedule" || "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            python3 -B fuzz/run.py --binary target/debug/kira-enrichment --campaign
+          else
+            python3 -B fuzz/run.py --binary target/debug/kira-enrichment
+          fi
+          git diff --exit-code -- fuzz/Cargo.lock
+  parser-miri:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the pinned Miri toolchain
+        run: rustup toolchain install nightly-2026-10-13 --profile minimal --component miri --component rust-src
+      - name: Exercise the pure parser unit tests
+        run: cargo +nightly-2026-10-13 miri test --locked --lib knowledge::tests

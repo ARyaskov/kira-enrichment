@@ -9,10 +9,10 @@
     "reactome_local_import": "reactome_98_and_synthetic_verified",
     "kegg_local_import": "synthetic_verified",
     "database_owned_snapshot": "implemented",
-    "database_memory_mapping": "unimplemented",
+    "database_memory_mapping": "linux_sealed_file_cli_and_library_verified",
     "exact_ora_and_multiplicity": "independent_cli_oracle_verified",
     "simple_preranked_gsea": "synthetic_oracle_verified",
-    "adaptive_multilevel_gsea": "experimental",
+    "adaptive_multilevel_gsea": "experimental_multi_study_exact_calibration",
     "go_wang_similarity": "synthetic_verified",
     "go_topology_adjusted_testing": "unimplemented",
     "comparative_ora": "synthetic_verified",
@@ -27,6 +27,6 @@
     "competitor_biological_benchmarks": "unmeasured",
     "external_statistical_compatibility": "scipy_gseapy_and_pyfgsea_fixtures_verified",
     "fdr_calibration": "two_synthetic_ora_scenarios_verified",
-    "security_and_fuzz_validation": "fresh_dependency_audits_passed_fuzz_pending"
+    "security_and_fuzz_validation": "local_asan_lsan_miri_and_dependency_checks_verified"
   }
 }

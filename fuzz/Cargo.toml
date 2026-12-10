@@ -1,0 +1,51 @@
+[package]
+name = "kira-enrichment-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+kira-enrichment = { path = ".." }
+libfuzzer-sys = "=0.4.13"
+sha2 = { version = "0.11.3", default-features = false }
+
+[workspace]
+members = ["."]
+
+[[bin]]
+name = "obo"
+path = "fuzz_targets/obo.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "gaf"
+path = "fuzz_targets/gaf.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "genesets"
+path = "fuzz_targets/genesets.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pathways"
+path = "fuzz_targets/pathways.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "kenrich"
+path = "fuzz_targets/kenrich.rs"
+test = false
+doc = false
+bench = false
