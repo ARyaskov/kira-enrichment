@@ -1,5 +1,7 @@
 # Validation of kira-enrichment 0.2.0 and SCG bundle export
 
+This report records the original measurements at `33b723d`. See the [multilevel revalidation](GSEA_REVALIDATION.md) for the current PBMC3k comparisons and calibration.
+
 The paired changes implement the [current bundle](INTEROPERABILITY_WITH_KIRA_SCG.md). Native integration passed. Two PBMC3k reference comparisons failed and no interval procedure met every held-out criterion. Simple GSEA remains the default. Multilevel is experimental. Public release remains blocked.
 
 ## Local checks

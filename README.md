@@ -84,6 +84,6 @@ The example explicitly chooses the entire fixture catalog as background. Product
 
 ## Validation and status
 
-See [benchmark measurements](docs/BENCHMARKS.md), [statistical validation](docs/STATISTICAL_VALIDATION.md), and the [engineering report](docs/ENGINEERING_REPORT.md). The [0.2.0 validation report](docs/VALIDATION_0.2.0.md) records PBMC3k, R and Python comparisons and release gaps, including two failed stochastic comparisons. See the [reproduction commands](validation/README.md).
+See [benchmark measurements](docs/BENCHMARKS.md), [statistical validation](docs/STATISTICAL_VALIDATION.md), and the [engineering report](docs/ENGINEERING_REPORT.md). The [0.2.0 validation report](docs/VALIDATION_0.2.0.md) records PBMC3k, R and Python comparisons and release gaps, including the initial stochastic discrepancies. The [multilevel recheck](docs/GSEA_REVALIDATION.md) reports two failures at the original budget, full agreement on comparable checks at higher precision and remaining coverage failures. See the [reproduction commands](validation/README.md).
 
 The project source is MIT-licensed. Third-party knowledge remains subject to provider terms even when encoded into a compiled database.

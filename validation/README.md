@@ -51,4 +51,31 @@ python3 -B validation/pbmc3k.py --scg "$SCG" --enrich "$ENRICH" \
 python3 -B validation/inspect_pbmc_tails.py "$WORK/pbmc" > "$WORK/tail-audit.json"
 ```
 
-The PBMC runner uses Unix wait4 to measure individual subprocesses. It writes `pbmc3k.json`, stage logs, `scg/enrichment`, `human.kenrich`, `combined`, `repeat` and one `ref-<contrast>/comparison.json` per contrast. The strict run preserves failures and exits nonzero after collecting all contrasts. Run the independent tail audit separately even after that exit. The recorded run has two failed comparisons. Omitting `--references` runs the native checks alone. See the [validation report](../docs/VALIDATION_0.2.0.md) for coverage and interpretation.
+The PBMC runner uses Unix wait4 to measure individual subprocesses. It writes `pbmc3k.json`, stage logs, `scg/enrichment`, `human.kenrich`, `combined`, `repeat` and one `ref-<contrast>/comparison.json` per contrast. The strict run preserves failures and exits nonzero after collecting all contrasts. Run the independent tail audit separately even after that exit. The standard-budget recheck has two failed comparisons. See [independent tail counts and coverage](../docs/GSEA_REVALIDATION.md). Omitting `--references` runs the native checks alone. See the [validation report](../docs/VALIDATION_0.2.0.md) for coverage and interpretation.
+
+## Recheck both budgets and the coverage criteria
+
+Keep the ordinary PBMC run above in `$WORK/pbmc`. Run the following commands from the same checkout with NumPy and R configured. Each command is independent. The two full calibration commands, the 2,048-seed diagnostic and the original PBMC run returned 1 in the recorded study. Preserve their JSON and exit codes. The higher-precision run is an additional experiment.
+
+```bash
+python3 -B validation/pbmc3k.py --scg "$SCG" --enrich "$ENRICH" \
+  --archive "$ARCHIVE" --signatures "$SCG_DIR/signatures/human_pbmc.tsv" \
+  --license "$SCG_DIR/LICENSE" --work "$WORK/pbmc-precise" --references --high-precision
+python3 -B validation/pbmc_tail_oracle.py --reviewed "$WORK/pbmc" --draws 5000000 \
+  --output "$WORK/pbmc-tail-oracle.json"
+for n in 400000 500000; do
+  python3 -B validation/pbmc_sensitivity.py --reviewed "$WORK/pbmc" \
+    --binary "$ENRICH" --oracle "$WORK/pbmc-tail-oracle.json" --start "$n" \
+    > "$WORK/sensitivity-$n.json"
+done
+for n in 100000 200000; do
+  python3 -B tools/calibrate_gsea_multilevel.py "$ENRICH" --suite full --require-coverage \
+    --holdout-start "$n" --diagnostic-binary "$DIAGNOSTIC" > "$WORK/holdout-$n.json"
+  echo "Coverage for $n exited with $?"
+done
+python3 -B tools/check_gsea_coverage.py "$ENRICH" --diagnostic-binary "$DIAGNOSTIC" > "$WORK/followup.json"
+cp "$WORK/families-full.json" "$WORK/fdr.json"
+python3 -B validation/summarize_gsea_recheck.py "$WORK" "$WORK"
+```
+
+If present, the reduction includes optional driver exit codes, elapsed times and peak RSS from `$WORK/measurements.json`. The last command also reads `baseline.json` from the independent tests above. It writes two reduced reports with every coverage decision and every failed reference comparison. It preserves the distinction between a completed study and a passed criterion. The input files contain the complete per-term metrics. The pair audit visits all pairs in bounded batches. The triple audit independently counts inclusive extremes on the decimal weights and the integer-rescaled weights. Run `validation/pbmc_tail_oracle.py --self-test` with Python for its small exact controls alone.

@@ -289,7 +289,7 @@ fn multilevel_budget_reports_route_outcome_and_uncertainty() {
         "scores.rnk",
         b"g1\t4\ng2\t3\ng3\t2\ng4\t1\ng5\t-1\ng6\t-2\ng7\t-3\ng8\t-4\n",
     );
-    let output = w.json(&[
+    let args = [
         "gsea-multilevel",
         "--db",
         "sets.kenrich",
@@ -305,7 +305,33 @@ fn multilevel_budget_reports_route_outcome_and_uncertainty() {
         "1",
         "--multilevel-max-evaluations",
         "3",
-    ]);
+    ];
+    let boundary = w.json(&args);
+    let rows = boundary["results"].as_array().unwrap();
+    assert_eq!(rows.len(), 3);
+    assert_eq!(boundary["summary"]["undefined_adjusted_terms"], 2);
+    let zero = rows.iter().find(|r| r["id"] == "B").unwrap();
+    assert_eq!(zero["es"], 0.);
+    assert_eq!(zero["p_value"], 1.);
+    assert_eq!(zero["adjusted_p"], 1.);
+    assert_eq!(zero["evaluations"], 0);
+    assert_eq!(zero["inference_route"], "permutation");
+    assert!(zero["diagnostic_interval_method"].is_null());
+
+    // Make all three positive scores nonzero so each needs the pilot.
+    w.write(
+        "scores.rnk",
+        b"g1\t4\ng7\t3\ng2\t2\ng4\t1\ng5\t-1\ng6\t-2\ng3\t-3\ng8\t-4\n",
+    );
+    let output = w.json(&args);
+    assert_eq!(
+        output["provenance"]["analysis"]["multilevel"]["screen_min_exceedances"],
+        25
+    );
+    assert_eq!(
+        output["provenance"]["analysis"]["multilevel"]["screen_permutations"],
+        1
+    );
     let rows = output["results"].as_array().unwrap();
     assert_eq!(rows.len(), 3);
     assert_eq!(output["summary"]["inference_routes"]["multilevel"], 3);

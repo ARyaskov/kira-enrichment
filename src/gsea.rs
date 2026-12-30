@@ -76,13 +76,16 @@ pub struct MultilevelOptions {
     pub max_particle_memberships: usize,
 }
 
+/// Minimum independent screen exceedances to retain permutation inference.
+pub const SCREEN_MIN_EXCEEDANCES: usize = 25;
+
 impl Default for MultilevelOptions {
     fn default() -> Self {
         Self {
             particles: 128,
             replicates: 8,
             moves: 12,
-            max_levels: 32,
+            max_levels: 100,
             max_evaluations: 2_000_000,
             max_particle_memberships: 8_000_000,
         }
@@ -181,6 +184,11 @@ pub struct GseaResult {
     pub permutations: usize,
     pub tail_samples: usize,
     pub extreme_samples: usize,
+    /// Exceedances in the independent adaptive screen, absent for forced and simple runs.
+    pub screen_extreme_samples: Option<usize>,
+    /// Experimental two-sided 95% Monte Carlo diagnostics on the natural log scale.
+    pub diagnostic_log_lower: Option<f64>,
+    pub diagnostic_log_upper: Option<f64>,
     /// Standard error on the probability scale.
     pub monte_carlo_se: Option<f64>,
     /// Delta-method standard error on the natural-log probability scale.
@@ -205,6 +213,17 @@ pub struct GseaResult {
 }
 
 impl GseaResult {
+    /// Experimental interval for the raw probability, conditional on a completed run.
+    pub fn diagnostic_interval_method(&self) -> Option<&'static str> {
+        self.diagnostic_log_lower.map(|_| {
+            if self.levels == 0 {
+                "wilson"
+            } else {
+                "replicate_jackknife_log_t"
+            }
+        })
+    }
+
     /// A finite adjusted log probability is present, but its exponential underflowed.
     pub fn adjusted_probability_underflow(&self) -> bool {
         self.log_adjusted_p.is_some() && self.adjusted_p.is_none()
@@ -328,6 +347,9 @@ fn gsea_impl(
             permutations: options.permutations,
             tail_samples: 0,
             extreme_samples: 0,
+            screen_extreme_samples: None,
+            diagnostic_log_lower: None,
+            diagnostic_log_upper: None,
             monte_carlo_se: None,
             log_monte_carlo_se: None,
             zero_exceedance_upper_bound: None,
@@ -436,6 +458,30 @@ fn infer_groups(
         scores
             .try_reserve_exact(options.permutations)
             .map_err(|_| Error::Invalid("could not allocate GSEA permutation scores".into()))?;
+        // Keep the original permutation stream for estimation and NES. Draw
+        // the routing sample separately, recycling the sorted-score buffer.
+        if options.method == GseaMethod::Multilevel
+            && matches!(routing, MultilevelRouting::Adaptive)
+        {
+            let mut screen = Rng(mix(seed ^ 0x7363_7265_656e_0001));
+            for _ in 0..options.permutations {
+                let hits = sampler.sample(ranking.genes.len(), size, &mut screen);
+                scores.push(ranking.inference_score(ranking.score(hits, options.score_type).es));
+            }
+            scores.sort_unstable_by(f64::total_cmp);
+            let null = Null::new(&scores, options.score_type);
+            for row in results.iter_mut() {
+                let value = ranking.inference_score(row.es);
+                let sign = match options.score_type {
+                    ScoreType::Standard if value == 0. => continue,
+                    ScoreType::Negative => -1.,
+                    ScoreType::Positive => 1.,
+                    ScoreType::Standard => value.signum(),
+                };
+                row.screen_extreme_samples = Some(null.tail(sign, value).1);
+            }
+            scores.clear();
+        }
         for _ in 0..options.permutations {
             let hits = sampler.sample(ranking.genes.len(), size, &mut rng);
             scores.push(ranking.inference_score(ranking.score(hits, options.score_type).es));
@@ -470,7 +516,16 @@ fn infer_groups(
                 result.zero_exceedance_upper_bound =
                     Some(-(0.05_f64.ln() / tail_count as f64).exp_m1());
             }
-            if options.method == GseaMethod::Multilevel && (diagnostic || extreme_count < 10) {
+            // A one-sided zero threshold is attained by every draw. A
+            // pilot cannot improve on this known probability of one.
+            // 25 exceedances give a plug-in relative error at most 1/sqrt(25).
+            if options.method == GseaMethod::Multilevel
+                && observed != 0.
+                && (diagnostic
+                    || result
+                        .screen_extreme_samples
+                        .is_some_and(|k| k < SCREEN_MIN_EXCEEDANCES))
+            {
                 result.inference_route = GseaInferenceRoute::Multilevel;
                 let target = sign * observed;
                 let key = (sign.is_sign_positive(), target.to_bits());
@@ -505,8 +560,15 @@ fn infer_groups(
                 result.log_monte_carlo_se = estimate.relative_se;
                 if let Some(log_p) = estimate.log_p {
                     result.set_log_p(log_p);
-                    result.uncertainty_reliability =
-                        GseaUncertaintyReliability::ExperimentalDeltaMethod;
+                    result.uncertainty_reliability = if estimate.levels == 0 {
+                        GseaUncertaintyReliability::BinomialDiagnostic
+                    } else {
+                        GseaUncertaintyReliability::ExperimentalDeltaMethod
+                    };
+                    if let Some((lo, hi)) = estimate.bounds {
+                        result.diagnostic_log_lower = Some(lo);
+                        result.diagnostic_log_upper = Some(hi);
+                    }
                     result.monte_carlo_se = result
                         .p_value
                         .zip(estimate.relative_se)
@@ -1002,8 +1064,42 @@ impl Splitting<'_> {
         rng: &mut Rng,
     ) -> std::result::Result<Vec<Particle>, GseaComputationOutcome> {
         let mut next = Vec::with_capacity(self.options.particles);
-        for _ in 0..self.options.particles {
-            let mut particle = survivors[rng.below(survivors.len())].clone();
+        // Equal-weight systematic resampling gives each parent floor(N/m)
+        // or ceil(N/m) children and expectation N/m. A shared random offset
+        // removes avoidable multinomial drift without duplicating RNG streams.
+        let n = self.ranking.genes.len();
+        // A positive peak above cut requires a hit in this prefix. A
+        // negative trough gives the corresponding suffix after reversal.
+        // At less than one expected proposal per absent rank per generation,
+        // mix in local swaps once even visiting that window is unlikely.
+        let window = self.size + ((1. - cut) * (n - self.size) as f64).floor() as usize;
+        let narrow = n - self.size > self.options.particles * self.options.moves
+            && window <= n / self.options.moves;
+        let begin = if self.sign > 0. { 0 } else { n - window };
+        let edge = begin..begin + window;
+        // A peak can occur before the last hit. Its remaining hits have
+        // total normalized weight below 1-cut, so any of them can be far
+        // from the edge, including zero-weight genes. Their possible ranks
+        // form a contiguous band about zero in the sorted ranking. Keep
+        // this band disjoint from the edge to sample their union uniformly.
+        let light = if narrow && self.ranking.exponent > 0. {
+            let bound = self.size as f64 * (1. - cut);
+            let weights = &self.ranking.weights;
+            let zero = self.ranking.genes.partition_point(|&(_, x)| x > 0.);
+            let lo = weights[..zero].partition_point(|&w| w > bound);
+            let hi = zero + weights[zero..].partition_point(|&w| w <= bound);
+            if self.sign > 0. {
+                lo.max(window)..hi
+            } else {
+                lo..hi.min(n - window)
+            }
+        } else {
+            0..0
+        };
+        let offset = rng.below(survivors.len());
+        for child in 0..self.options.particles {
+            let parent = (child * survivors.len() + offset) / self.options.particles;
+            let mut particle = survivors[parent].clone();
             for _ in 0..self.options.moves {
                 // Make the move lazy so the restricted chain is aperiodic,
                 // including on very small universes.
@@ -1011,10 +1107,30 @@ impl Splitting<'_> {
                     continue;
                 }
                 let hit_index = rng.below(self.size);
-                let replacing = complement_position(
-                    &particle.hits,
-                    rng.below(self.ranking.genes.len() - self.size),
-                );
+                let replacing = if narrow && rng.below(2) == 0 {
+                    // Both endpoints must lie in the fixed union. Outside
+                    // endpoints and occupied proposals are self-loops, so
+                    // every accepted swap and its reverse have equal mass.
+                    // A large low-weight band can swamp the edge. Mix a
+                    // separate symmetric edge-only proposal so the hit
+                    // defining the peak also moves at narrow thresholds.
+                    let include_light = light.is_empty() || rng.below(2) == 0;
+                    let slot = rng.below(window + if include_light { light.len() } else { 0 });
+                    let candidate = if slot < window {
+                        begin + slot
+                    } else {
+                        light.start + (slot - window)
+                    };
+                    let old = particle.hits[hit_index];
+                    if !(edge.contains(&old) || (include_light && light.contains(&old)))
+                        || particle.hits.binary_search(&candidate).is_ok()
+                    {
+                        continue;
+                    }
+                    candidate
+                } else {
+                    complement_position(&particle.hits, rng.below(n - self.size))
+                };
                 let original = particle.hits.remove(hit_index);
                 let position = particle.hits.partition_point(|&hit| hit < replacing);
                 particle.hits.insert(position, replacing);
@@ -1049,10 +1165,16 @@ impl Splitting<'_> {
             }
             // A strict threshold keeps whole groups of equal scores together.
             // The final event separately uses the observed inclusive threshold.
-            let start = population.partition_point(|p| p.score <= cut);
+            let mut start = population.partition_point(|p| p.score <= cut);
             if start == population.len() {
-                return Err(GseaComputationOutcome::PilotStalled);
+                // A tied maximum may occupy the median. Advance to the last
+                // strictly lower score, preserving the entire maximum plateau.
+                start = population.partition_point(|p| p.score < cut);
+                if start == 0 {
+                    return Err(GseaComputationOutcome::PilotStalled);
+                }
             }
+            let cut = population[start - 1].score;
             levels.push(cut);
             population = self.transition(&population[start..], cut, rng)?;
         }
@@ -1103,6 +1225,48 @@ struct MultilevelEstimate {
     replicates_nonzero: usize,
     log_p: Option<f64>,
     relative_se: Option<f64>,
+    bounds: Option<(f64, f64)>,
+}
+
+fn wilson_log_bounds(p: f64, n: f64) -> (f64, f64) {
+    let z = 1.959963984540054;
+    let center = p + z * z / (2. * n);
+    let half = z * ((p * (1. - p) + z * z / (4. * n)) / n).sqrt();
+    let scale = 1. + z * z / n;
+    (
+        ((center - half) / scale).ln(),
+        if p == 1. {
+            0.
+        } else {
+            ((center + half) / scale).ln().min(0.)
+        },
+    )
+}
+
+// With t = sqrt(df) tan(theta), the Student density is proportional
+// to cos(theta)^(df-1). Integrate by reduction and invert the central mass.
+fn t975(df: usize) -> f64 {
+    let integral = |theta: f64| {
+        let (sin, cos) = theta.sin_cos();
+        let mut sum = if df % 2 == 1 { theta } else { sin };
+        let mut power = if df % 2 == 1 { cos } else { cos * cos };
+        for n in ((2 + ((df - 1) % 2))..df).step_by(2) {
+            sum = (sin * power + (n - 1) as f64 * sum) / n as f64;
+            power *= cos * cos;
+        }
+        sum
+    };
+    let (mut l, mut r) = (0., std::f64::consts::FRAC_PI_2);
+    let target = 0.95 * integral(r);
+    for _ in 0..56 {
+        let mid = (l + r) / 2.;
+        if integral(mid) < target {
+            l = mid;
+        } else {
+            r = mid;
+        }
+    }
+    (df as f64).sqrt() * ((l + r) / 2.).tan()
 }
 
 struct SplittingSeeds {
@@ -1128,6 +1292,7 @@ fn multilevel(
         replicates_nonzero: 0,
         log_p: None,
         relative_se: None,
+        bounds: None,
     };
     if size.saturating_mul(options.particles).saturating_mul(2) > options.max_particle_memberships {
         return estimate;
@@ -1142,7 +1307,7 @@ fn multilevel(
         sampler: Sampler::default(),
     };
     // Pilot and estimation use distinct streams. With the pilot thresholds
-    // fixed, multinomial resampling and conditional invariant mutations give
+    // fixed, unbiased systematic resampling and conditional invariant mutations give
     // a sequential Monte Carlo estimate of the sign-conditional event mass.
     let levels = match model.pilot(target, &mut Rng(mix(seeds.pilot ^ 0x348d_02e0_aa89_198f))) {
         Ok(levels) => levels,
@@ -1157,11 +1322,21 @@ fn multilevel(
     };
     estimate.levels = levels.len();
     let mut replicates = Vec::with_capacity(options.replicates);
+    let mut direct_hits = 0;
     for replicate in 0..options.replicates {
         let mut rng = Rng(mix(seeds.estimation
             ^ 0xf0c3_0d80_0b57_bdc9
             ^ replicate as u64));
-        match model.replicate(&levels, target, &mut rng) {
+        let sample = if levels.is_empty() {
+            model.population(&mut rng).map(|population| {
+                let hits = population.iter().filter(|p| p.score >= target).count();
+                direct_hits += hits;
+                (hits as f64 / options.particles as f64).ln()
+            })
+        } else {
+            model.replicate(&levels, target, &mut rng)
+        };
+        match sample {
             Ok(prob) => {
                 estimate.replicates_completed += 1;
                 estimate.replicates_nonzero += usize::from(prob.is_finite());
@@ -1177,6 +1352,26 @@ fn multilevel(
     estimate.evaluations = model.evaluations;
     estimate.status = GseaStatus::MultilevelUncertain;
     estimate.outcome = GseaComputationOutcome::InsufficientTailDraws;
+    if levels.is_empty() {
+        // Conditional on the independent pilot there was no resampling.
+        // The estimation particles are iid even across population boundaries.
+        let n = (options.particles * options.replicates) as f64;
+        if direct_hits == 0 {
+            return estimate;
+        }
+        let p = direct_hits as f64 / n;
+        let relative_se = ((1. - p) / (n * p)).sqrt();
+        estimate.relative_se = Some(relative_se);
+        if relative_se > 0.5 {
+            estimate.outcome = GseaComputationOutcome::InsufficientPrecision;
+            return estimate;
+        }
+        estimate.bounds = Some(wilson_log_bounds(p, n));
+        estimate.log_p = Some(p.ln());
+        estimate.status = GseaStatus::Multilevel;
+        estimate.outcome = GseaComputationOutcome::Estimated;
+        return estimate;
+    }
     if estimate.replicates_nonzero < 2 {
         return estimate;
     }
@@ -1194,7 +1389,21 @@ fn multilevel(
     if relative_se > 0.0 && relative_se <= 0.5 {
         estimate.status = GseaStatus::Multilevel;
         estimate.outcome = GseaComputationOutcome::Estimated;
-        estimate.log_p = Some((largest + average.ln()).min(0.0));
+        let log_p = (largest + average.ln()).min(0.0);
+        estimate.log_p = Some(log_p);
+        // Jackknife the log of the arithmetic mean at the independent
+        // replicate level. Extinct replicates remain in every applicable sum.
+        let omitted: Vec<_> = replicates
+            .iter()
+            .map(|v| (average * count - (v - largest).exp()).ln())
+            .collect();
+        let center = omitted.iter().sum::<f64>() / count;
+        let se = ((count - 1.) / count * omitted.iter().map(|x| (x - center).powi(2)).sum::<f64>())
+            .sqrt();
+        let radius = t975(options.replicates - 1) * se;
+        if radius.is_finite() && radius > 0. {
+            estimate.bounds = Some((log_p - radius, (log_p + radius).min(0.)));
+        }
     }
     estimate
 }
@@ -1624,6 +1833,169 @@ mod tests {
                 GseaComputationOutcome::EvaluationBudgetExhausted
             );
             assert!(row.log_p_value.is_none());
+        }
+    }
+
+    #[test]
+    fn multilevel_screen_and_estimation_use_independent_draws() {
+        let db = fixture(24, &[("A", &[0, 1, 3, 10])]);
+        let (scores, ids) = ranking(24);
+        let options = GseaOptions {
+            method: GseaMethod::Multilevel,
+            permutations: 1000,
+            weight: 0.0,
+            ..GseaOptions::default()
+        };
+        let mut distinct = 0;
+        for seed in 0..8 {
+            let row = gsea(
+                &db,
+                &scores,
+                &ids,
+                &GseaOptions {
+                    seed,
+                    ..options.clone()
+                },
+            )
+            .unwrap()
+            .remove(0);
+            let json = serde_json::to_value(&row).unwrap();
+            let screen = json["screen_extreme_samples"]
+                .as_u64()
+                .expect("missing independent screen");
+            distinct += usize::from(screen != row.extreme_samples as u64);
+            assert_eq!(
+                row.inference_route == GseaInferenceRoute::Multilevel,
+                screen < 25
+            );
+            if screen >= 25 {
+                assert_eq!(
+                    row.p_value,
+                    Some((row.extreme_samples + 1) as f64 / (row.tail_samples + 1) as f64)
+                );
+            }
+        }
+        assert!(distinct >= 6);
+    }
+
+    #[test]
+    fn multilevel_no_cuts_uses_binomial_observations() {
+        let db = fixture(19, &[("weak", &[5, 9, 12, 13])]);
+        let ids: Vec<_> = (0..19).collect();
+        let scores: Vec<_> = ids
+            .iter()
+            .copied()
+            .zip(
+                [21, 15, 11, 9, 8, 7, 6, 5, 4, 3, 3, 2, 2, 1, 1, 0, 0, 0, -1]
+                    .into_iter()
+                    .map(f64::from),
+            )
+            .collect();
+        let options = GseaOptions {
+            method: GseaMethod::Multilevel,
+            weight: 2.,
+            seed: 100000,
+            ..GseaOptions::default()
+        };
+        let row = diagnose_multilevel(&db, &scores, &ids, &options, None)
+            .unwrap()
+            .remove(0);
+        assert_eq!(row.levels, 0);
+        let json = serde_json::to_value(&row).unwrap();
+        assert_eq!(json["uncertainty_reliability"], "binomial_diagnostic");
+        let rate = row.p_value.unwrap();
+        assert!((rate * 1024.).fract().abs() < 1e-10);
+        let expected = (rate * (1. - rate) / 1024.).sqrt();
+        assert!((row.monte_carlo_se.unwrap() - expected).abs() < 1e-12);
+        assert!(json["diagnostic_log_lower"].as_f64().unwrap() < rate.ln());
+        assert!(json["diagnostic_log_upper"].as_f64().unwrap() <= 0.);
+    }
+
+    #[test]
+    fn critical_values_match_independent_r_quantiles() {
+        for (df, expected) in [
+            (1, 12.7062047361747),
+            (2, 4.30265272974946),
+            (7, 2.36462425159278),
+            (15, 2.13144954555932),
+            (99, 1.98421695150868),
+        ] {
+            assert!((t975(df) - expected).abs() < 1e-10);
+        }
+        let (lo, hi) = wilson_log_bounds(1., 1024.);
+        assert!(lo < 0. && hi == 0.);
+    }
+    #[test]
+    fn narrow_weighted_tails_include_distant_zero_weight_hits_in_both_directions() {
+        let n = 4097;
+        let db = fixture(n, &[("top", &[0, 1]), ("bottom", &[n - 2, n - 1])]);
+        let ids: Vec<GeneId> = (0..n as GeneId).collect();
+        let scores: Vec<_> = ids
+            .iter()
+            .map(|&id| (id, (n / 2) as f64 - id as f64))
+            .collect();
+        for (direction, set) in [
+            (ScoreType::Positive, "top"),
+            (ScoreType::Negative, "bottom"),
+        ] {
+            // An ES of magnitude one occurs for the two edge hits or for
+            // the outermost hit and the sole zero in the middle.
+            let exact = 2. / ((n * (n - 1) / 2) as f64);
+            let mut total = 0.;
+            for seed in 0..8 {
+                let options = GseaOptions {
+                    method: GseaMethod::Multilevel,
+                    score_type: direction,
+                    seed,
+                    ..GseaOptions::default()
+                };
+                let row = gsea(&db, &scores, &ids, &options)
+                    .unwrap()
+                    .into_iter()
+                    .find(|r| r.id == set)
+                    .unwrap();
+                assert_eq!(row.es.abs(), 1.);
+                assert_eq!(
+                    row.diagnostic_interval_method(),
+                    Some("replicate_jackknife_log_t")
+                );
+                total += row.p_value.unwrap();
+            }
+            assert!((total / (8. * exact) - 1.).abs() < 0.25);
+        }
+    }
+
+    #[test]
+    fn multilevel_narrow_tail_retains_movable_particles() {
+        let n = 13_713;
+        let db = fixture(n, &[("top", &[0, 1]), ("first_five", &[3, 4])]);
+        // Match the public CLI's lexical gene dictionary even above 9999.
+        let ids: Vec<_> = (0..n)
+            .map(|i| {
+                db.resolve_required("custom", &format!("GENE{i:04}"))
+                    .unwrap()
+            })
+            .collect();
+        let scores: Vec<_> = ids
+            .iter()
+            .enumerate()
+            .map(|(i, &id)| (id, (n - i) as f64))
+            .collect();
+        let options = GseaOptions {
+            weight: 0.,
+            method: GseaMethod::Multilevel,
+            score_type: ScoreType::Positive,
+            min_size: 1,
+            seed: 42,
+            ..GseaOptions::default()
+        };
+        for row in gsea(&db, &scores, &ids, &options).unwrap() {
+            // A two-hit unweighted score this large requires both ranks
+            // inside the first two or first five, respectively.
+            let exact = if row.id == "top" { 1. } else { 10. } / ((n * (n - 1) / 2) as f64);
+            assert_eq!(row.status, GseaStatus::Multilevel);
+            assert!((row.p_value.unwrap().ln() - exact.ln()).abs() < 3.0_f64.ln());
+            assert!(row.evaluations <= options.multilevel.max_evaluations);
         }
     }
 }

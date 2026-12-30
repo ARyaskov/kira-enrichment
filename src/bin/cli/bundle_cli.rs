@@ -406,6 +406,9 @@ pub(super) fn run(args: Run) -> Result<()> {
     let gsea = options.gsea.as_ref().map(|o|json!({
         "method": format!("{:?}",o.method), "score":format!("{:?}",o.score_type),
         "min_size":o.min_size, "seed":o.seed, "permutations":o.permutations, "weight":o.weight,
+        "screen_permutations": if o.method == gsea::GseaMethod::Multilevel {o.permutations} else {0},
+        "screen_min_exceedances":gsea::SCREEN_MIN_EXCEEDANCES,
+        "max_levels":o.multilevel.max_levels, "moves":o.multilevel.moves,
         "particles":o.multilevel.particles, "replicates":o.multilevel.replicates,
         "max_evaluations":o.multilevel.max_evaluations, "workspace_limit_bytes":o.max_workspace_bytes,
         "workspace_excludes":["database","ranking","retained results"]

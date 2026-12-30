@@ -225,7 +225,7 @@ gsea <- function(cfg, seeds) {
         )
         set.seed(seed + 104729L)
         multilevel <- fgsea::fgseaMultilevel(
-            eligible, scores, nPermSimple = cfg$permutations,
+            eligible, scores, nPermSimple = cfg$multilevel_permutations, sampleSize = cfg$fgsea_sample_size,
             minSize = cfg$min_size, maxSize = cfg$max_size, eps = 0,
             gseaParam = cfg$weight, scoreType = "std", BPPARAM = serial
         )

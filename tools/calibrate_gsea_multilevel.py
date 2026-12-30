@@ -198,8 +198,19 @@ def validate_row(study, reference, row):
         assert 0 < probability <= 1 and math.isclose(math.log(probability), row["log_p_value"]), row
     if reference["exact_tail"] is None:
         assert row["status"] == "no_score_direction" and probability is None, row
+    if reference["exact_score"] == 0 and study.direction != "standard":
+        assert probability == 1 and row["extreme_samples"] == row["tail_samples"], row
     if row["status"] == "multilevel":
-        assert probability is not None and 0 < row["log_monte_carlo_se"] <= 0.5, row
+        assert probability is not None and 0 <= row["log_monte_carlo_se"] <= 0.5, row
+        assert row["levels"] == 0 or row["log_monte_carlo_se"] > 0, row
+        lo, hi = row["diagnostic_log_lower"], row["diagnostic_log_upper"]
+        assert lo <= row["log_p_value"] <= hi <= 0 and lo < hi, row
+        if row["levels"] == 0:
+            assert row["uncertainty_reliability"] == "binomial_diagnostic"
+            count = 128 * row["multilevel_replicates_completed"]
+            expected = wilson(round(probability * count), count)
+            assert all(math.isclose(math.exp(x), y, abs_tol=1e-12, rel_tol=0)
+                       for x, y in zip((lo, hi), expected))
         assert row["evaluations"] > 0, row
     elif row["status"] not in ("simple", "permutation_resolution_limit"):
         assert probability is None, row
@@ -296,6 +307,7 @@ def coverage_metrics(reference, rows, replicates):
     split = [row for row in routed if row["log_p_value"] is not None]
     report = {
         "attempts": len(rows),
+        "deterministic_one_sided_boundary": exact == 1 and reference["exact_score"] == 0,
         "score_direction_available": possible,
         "resolved": len(resolved),
         "resolution_rate": len(resolved) / len(rows),
@@ -327,7 +339,9 @@ def coverage_metrics(reference, rows, replicates):
         }
     candidates = {}
     for row in split:
-        for method, (lo, hi) in intervals(row["log_p_value"], row["log_monte_carlo_se"], replicates).items():
+        bounds = intervals(row["log_p_value"], row["log_monte_carlo_se"], replicates)
+        bounds["route_specific"] = (row["diagnostic_log_lower"], row["diagnostic_log_upper"])
+        for method, (lo, hi) in bounds.items():
             counts = candidates.setdefault(method, {"covered": 0, "probability_widths": [], "log_widths": []})
             counts["covered"] += lo <= truth <= hi
             counts["probability_widths"].append(math.exp(hi) - math.exp(lo))
@@ -370,13 +384,16 @@ def diagnostic_rows(binary, args, study, theory, start, count, replicates, fixed
         for row in rows:
             validate_row(study, theory[row["id"]], row)
             if theory[row["id"]]["exact_tail"] is not None:
-                assert row["inference_route"] == "multilevel", row
+                if theory[row["id"]]["exact_score"] == 0 and study.direction != "standard":
+                    assert row["p_value"] == 1 and row["extreme_samples"] == row["tail_samples"]
+                else:
+                    assert row["inference_route"] == "multilevel", row
             observed[row["id"]].append(row)
     assert {len(rows) for rows in observed.values()} == {count}
     return observed
 
 
-def holdout_run(binary, diagnostic, root, count, full):
+def holdout_run(binary, diagnostic, root, count, full, first_seed):
     experiments = dict()
     began = perf_counter()
     for study in (*STUDIES, HOLDOUT_STUDY):
@@ -385,7 +402,7 @@ def holdout_run(binary, diagnostic, root, count, full):
         experiments[study.name] = {"oracle": theory, "routes": {}}
         routes = experiments[study.name]["routes"]
         start = perf_counter()
-        adaptive = adaptive_rows(binary, args, study, theory, range(HOLDOUT_START, HOLDOUT_START + count))
+        adaptive = adaptive_rows(binary, args, study, theory, range(first_seed, first_seed + count))
         routes["adaptive"] = {
             "seconds": perf_counter() - start,
             "terms": {name: coverage_metrics(theory[name], rows, 8) for name, rows in adaptive.items()},
@@ -396,7 +413,7 @@ def holdout_run(binary, diagnostic, root, count, full):
             ("isolated_more_replicates", 16, None),
         ):
             start = perf_counter()
-            observed = diagnostic_rows(diagnostic, args, study, theory, HOLDOUT_START, count, replicates, fixed)
+            observed = diagnostic_rows(diagnostic, args, study, theory, first_seed, count, replicates, fixed)
             routes[mode] = {
                 "seconds": perf_counter() - start,
                 "terms": {name: coverage_metrics(theory[name], rows, replicates) for name, rows in observed.items()},
@@ -408,7 +425,7 @@ def holdout_run(binary, diagnostic, root, count, full):
         "tool_version": subprocess.check_output([binary, "--version"], text=True).strip(),
         "platform": platform.platform(),
         "recorded_baseline_sha256": sha256(Path(__file__).resolve().parents[1] / "benchmarks/gsea-multilevel-calibration.json"),
-        "seed_range_inclusive": [HOLDOUT_START, HOLDOUT_START + count - 1],
+        "seed_range_inclusive": [first_seed, first_seed + count - 1],
         "fixed_pilot_seed": FIXED_PILOT,
         "coverage_criterion": (
             "Conditional intervals should cover 90% to 99%, with the Wilson interval including 95%, "
@@ -472,22 +489,55 @@ def main():
     parser.add_argument("binary", type=Path)
     parser.add_argument("--seeds", type=int, help="number of consecutive seeds in the selected suite")
     parser.add_argument("--suite", choices=("baseline", "smoke", "full"), default="baseline")
+    parser.add_argument("--holdout-start", type=int, default=HOLDOUT_START)
+    parser.add_argument("--require-coverage", action="store_true",
+                        help="Exit nonzero on any missed route-specific criterion")
     parser.add_argument("--diagnostic-binary", type=Path, help="built gsea_multilevel_diagnostic example")
     args = parser.parse_args()
     if args.seeds is None:
         args.seeds = 8 if args.suite == "smoke" else 128
     if not 2 <= args.seeds < HOLDOUT_START:
         parser.error(f"--seeds must be in [2, {HOLDOUT_START})")
+    if args.require_coverage and (args.suite != "full" or args.seeds < 128):
+        parser.error("coverage enforcement requires the full suite with at least 128 seeds")
+    if args.holdout_start < HOLDOUT_START:
+        parser.error("holdout seeds must be disjoint from the baseline")
     binary = args.binary.resolve()
     with TemporaryDirectory(prefix="kira-multilevel-calibration-") as root:
         directory = Path(root)
         if args.suite != "baseline":
             if args.diagnostic_binary is None:
                 parser.error("--diagnostic-binary is required for holdout runs")
-            output = holdout_run(binary, args.diagnostic_binary.resolve(), directory, args.seeds, args.suite == "full")
+            output = holdout_run(binary, args.diagnostic_binary.resolve(), directory, args.seeds, args.suite == "full", args.holdout_start)
             output["budget_control"] = budget_check(binary, directory / "budget_control")
             output["equal_weighted_tail_control"] = equal_weighted_tail_check(binary, directory / "weighted_control")
+            # A previously eligible comparison cannot disappear by losing
+            # resolution or by moving the difficult thresholds to another route.
+            prior = Path(__file__).resolve().parents[1] / "benchmarks/gsea-multilevel-holdout.json"
+            required = {
+                (study, route, name)
+                for study, experiment in json.loads(prior.read_text())["studies"].items()
+                for route, values in experiment["routes"].items()
+                for name, term in values["terms"].items()
+                if term["multilevel_resolved"] >= 100
+            }
+            tested, missed = [], []
+            for study, experiment in output["studies"].items():
+                for route, values in experiment["routes"].items():
+                    for name, summary in values["terms"].items():
+                        condition = summary.get("intervals", {}).get("route_specific", {}).get(
+                            "holds_preregistered_coverage_criterion")
+                        if condition is not None:
+                            tested.append([study, route, name])
+                            if not condition:
+                                missed.append(tested[-1])
+            missing = sorted(required.difference(map(tuple, tested)))
+            output["route_specific_gate"] = {"tested": len(tested), "failed": missed,
+                                             "missing_prior_checks": missing,
+                                             "prior_holdout_sha256": sha256(prior)}
             print(json.dumps(output, indent=2, sort_keys=True, allow_nan=False))
+            if args.require_coverage and (not tested or missed or missing):
+                raise SystemExit(1)
             return
         output = {
             "algorithm": "standard library exact full rank walks with integer steps and rational score grouping",

@@ -330,7 +330,10 @@ def compare_fgsea(cfg, native, package, method, finite_null):
                      "comparable": comparable, "resolved": resolved, "es": es, "size": size,
                      "leading_edge": edge, "native_p": row["p_value"], "reference_p": ref["p"],
                      "reference_log2err": ref["log2err"], "native_tail_draws": row["tail_samples"],
-                     "native_log_p": row["log_p_value"], "native_underflow": native_underflow}
+                     "native_log_p": row["log_p_value"], "native_underflow": native_underflow,
+                     "native_route": row["inference_route"], "native_outcome": row["computation_outcome"],
+                     "screen_extremes": row.get("screen_extreme_samples"),
+                     "native_extremes": row["extreme_samples"], "native_log_se": row["log_monte_carlo_se"]}
             if not comparable and (not tied or not size):
                 failures.append(value)
             if comparable and resolved:
@@ -537,6 +540,10 @@ def audit_request(args, name, request, log):
     work.mkdir()
     prepare(request, work)
     request["seeds"] = list(SEEDS)
+    if "gsea" in request:
+        cfg = request["gsea"]
+        cfg["fgsea_sample_size"] = 1001 if args.high_precision else 101
+        cfg["multilevel_permutations"] = max(cfg["permutations"], 20000) if args.high_precision else cfg["permutations"]
     write_json(work / "request.json", request)
     try:
         run_command([args.rscript, "--vanilla", HERE / "reference.R", work / "request.json",
@@ -615,16 +622,24 @@ def audit_request(args, name, request, log):
                 null="competitive uniform size-matched sets with sign-conditioned probabilities",
                 normalization="same-sign mean absolute null ES", rank_sha256=digest(work / "ranking.rnk"),
                 weight=cfg["weight"], permutations=cfg["permutations"], native_seed=42,
+                multilevel_permutations=cfg["multilevel_permutations"],
+                fgsea_sample_size=cfg["fgsea_sample_size"], high_precision=args.high_precision,
                 fgsea_seeds=SEEDS, fgsea_multilevel_seeds=[seed + 104729 for seed in SEEDS],
             )
             finite_null = exact_null(cfg)
             for inferred in ("simple", "multilevel"):
+                run_cfg = dict(cfg)
+                extra = []
+                if inferred == "multilevel" and args.high_precision:
+                    run_cfg["permutations"] = cfg["multilevel_permutations"]
+                    extra = ["--multilevel-particles", "1024", "--multilevel-replicates", "16",
+                             "--multilevel-max-evaluations", "10000000"]
                 output = run_command([args.binary, f"gsea-{inferred}", *common, "--ranking",
                                       work / "ranking.rnk", "--weight", cfg["weight"], "--seed", 42,
-                                      "--permutations", cfg["permutations"]], work, f"gsea-{inferred}", log)
+                                      "--permutations", run_cfg["permutations"], *extra], work, f"gsea-{inferred}", log)
                 observed = json.loads(output)
                 comparisons.append(compare_walk(cfg, observed, ref["gsea"]["walk"], inferred))
-                comparisons.extend(compare_fgsea(cfg, observed, ref["gsea"]["fgsea"], inferred, finite_null))
+                comparisons.extend(compare_fgsea(run_cfg, observed, ref["gsea"]["fgsea"], inferred, finite_null))
                 if inferred == "multilevel" and name == "rare":
                     comparisons.append(compare_rare(cfg, observed, ref["gsea"]["fgsea"]))
                 if inferred == "simple" and args.broad_export:
@@ -638,6 +653,8 @@ def main():
     parser.add_argument("--binary", type=Path, required=True)
     parser.add_argument("--work", type=Path, required=True, help="fresh output directory")
     parser.add_argument("--rscript", default="Rscript")
+    parser.add_argument("--high-precision", action="store_true",
+                        help="Additional higher-budget multilevel study with identical seeds and tolerances")
     parser.add_argument("--strict", action="store_true", help="fail on unavailable comparators")
     parser.add_argument("--corrupt-expected", action="store_true", help="negative control on synthetic expectations")
     parser.add_argument("--gmt", type=Path)

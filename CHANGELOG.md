@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Separate multilevel screening from estimation, improve movement in narrow weighted tails and expose experimental Monte Carlo intervals. Add independent PBMC3k tail counts, precision comparisons and strict calibration checks.
+
 ## 0.2.0
 
 - Accept a single complete SCG enrichment bundle with strict validation, explicit ORA selection, signed GSEA, split and combined output, and independent correction families. Add joint CLI, PBMC3k, R reference, held-out calibration and GSEA simulation suites. Separate inference outcomes from uncertainty diagnostics.

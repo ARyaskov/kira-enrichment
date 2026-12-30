@@ -32,7 +32,7 @@ Preranked GSEA checks the complete finite ranking against the explicit universe.
 | Scenario | Verified observation | Outstanding evidence |
 | --- | --- | --- |
 | Fixed-margin ORA | 189 public CLI probability and odds-ratio comparisons against integer and SciPy oracles, with maximum absolute SciPy p difference 4.44e-16 | Broader margins, multiple platforms, and R package compatibility |
-| Sparse GSEA | Full rank-walk oracle, small exact sign-conditional nulls, signed NES, positive and negative leading edges | Three GSEApy and PyFgsea comparisons pass. R fgsea comparisons include two failed PBMC3k checks. |
+| Sparse GSEA | Full rank-walk oracle, small exact sign-conditional nulls, signed NES, positive and negative leading edges | Three GSEApy and PyFgsea comparisons pass. The [PBMC3k recheck](GSEA_REVALIDATION.md) has two failed standard-budget checks and zero higher-budget failures. |
 | Rare-tail calibration | 32 seeds, −4.12% relative bias for one exact tail, approximate 95% interval coverage 28/32, zero unresolved in this scenario | The 512 family simulations and independent exact holdout show unresolved tails and interval undercoverage. |
 
 See [statistical validation](STATISTICAL_VALIDATION.md) and [raw calibration](../benchmarks/linux-x86_64-synthetic.json).

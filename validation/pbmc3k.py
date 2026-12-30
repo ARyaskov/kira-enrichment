@@ -85,7 +85,11 @@ def main():
     for option in ["scg", "enrich", "work", "archive", "signatures", "license"]:
         parser.add_argument("--" + option, required=True, type=Path)
     parser.add_argument("--references", action="store_true")
+    parser.add_argument("--high-precision", action="store_true",
+                        help="Increase both multilevel sampling budgets for a separate sensitivity run")
     args = parser.parse_args()
+    if args.high_precision and not args.references:
+        parser.error("--high-precision requires --references")
     w = args.work.resolve()
     w.mkdir(parents=True)
     scg, en = args.scg.resolve(), args.enrich.resolve()
@@ -99,6 +103,7 @@ def main():
         versions={},
         comparisons=[],
         references={},
+        high_precision=args.high_precision,
         binary_sha256={b.name: digest(b) for b in (en, scg)},
     )
     out = w / "pbmc3k.json"
@@ -276,6 +281,8 @@ def main():
                 "--permutations",
                 1000,
             ]
+            if args.high_precision:
+                config.append("--high-precision")
             if rows[key, "up"]:
                 config.extend(
                     [

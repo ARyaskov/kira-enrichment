@@ -394,7 +394,7 @@ pub fn write_gsea_report(
 ) -> Result<()> {
     write!(
         output,
-        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Preranked GSEA report</title></head><body><h1>Preranked GSEA report</h1><p>{} (taxon {}). {} tested terms.</p><p>Multilevel uncertainty uses an experimental natural-log delta-method standard error. Unavailable probabilities remain unresolved. A finite log probability may have an unrepresentable exponential.</p><ul><li><a href=\"results.tsv\">All tested terms</a></li><li><a href=\"significant_pathways.json\">Significant terms</a></li><li><a href=\"leading_edge.tsv\">Leading edges</a></li><li><a href=\"summary.json\">Summary</a></li></ul><table><thead><tr><th>Collection</th><th>Term</th><th>ES</th><th>NES</th><th>Adjusted log p</th><th>Inference route</th><th>Computation outcome</th><th>Uncertainty reliability</th><th>Log p standard error</th><th>Adjusted probability underflow</th></tr></thead><tbody>",
+        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Preranked GSEA report</title></head><body><h1>Preranked GSEA report</h1><p>{} (taxon {}). {} tested terms.</p><p>Raw log p bounds are experimental Monte Carlo diagnostics. They use Wilson limits without splitting and a replicate jackknife with a Student t critical value after splitting. Unavailable probabilities remain unresolved. A finite log probability may have an unrepresentable exponential.</p><ul><li><a href=\"results.tsv\">All tested terms</a></li><li><a href=\"significant_pathways.json\">Significant terms</a></li><li><a href=\"leading_edge.tsv\">Leading edges</a></li><li><a href=\"summary.json\">Summary</a></li></ul><table><thead><tr><th>Collection</th><th>Term</th><th>ES</th><th>NES</th><th>Adjusted log p</th><th>Inference route</th><th>Computation outcome</th><th>Uncertainty reliability</th><th>Log p standard error</th><th>Interval method</th><th>Lower log p</th><th>Upper log p</th><th>Adjusted probability underflow</th></tr></thead><tbody>",
         escape(&db.species().name),
         db.species().taxonomy_id,
         rows.len(),
@@ -405,7 +405,7 @@ pub fn write_gsea_report(
     for row in rows {
         writeln!(
             output,
-            "<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{:?}</td><td>{:?}</td><td>{:?}</td><td>{}</td><td>{}</td></tr>",
+            "<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{:?}</td><td>{:?}</td><td>{:?}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
             escape(&row.collection),
             escape(&row.id),
             row.es,
@@ -415,6 +415,9 @@ pub fn write_gsea_report(
             row.computation_outcome,
             row.uncertainty_reliability,
             display(row.log_monte_carlo_se),
+            row.diagnostic_interval_method().unwrap_or("Unavailable"),
+            display(row.diagnostic_log_lower),
+            display(row.diagnostic_log_upper),
             row.adjusted_probability_underflow(),
         )?;
     }

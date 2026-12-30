@@ -102,6 +102,8 @@ diagnostic is retained separately from numerical failures.
   on the independent multilevel estimates. These finite benchmark conditions
   apply to the specified inputs and draws.
 
+For a separate sensitivity run, pass `--high-precision` with a fresh work directory. The driver keeps the seeds, score checks and factor of three bound. It raises multilevel initial draws to at least 20,000 in both engines, fgsea sample size from 101 to 1,001 and native particles, replicates and maximum evaluations to 1,024, 16 and 10,000,000. The NES tolerance tightens with the number of initial draws. Simple GSEA is unchanged. Keep the original strict result even when this run passes.
+
 ## Matched external input
 
 Submit a GMT using canonical IDs, an explicit one-column ORA universe and

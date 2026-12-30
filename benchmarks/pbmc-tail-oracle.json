@@ -1,0 +1,266 @@
+{
+  "schema": "kira.enrichment.pbmc_tail_oracle/1",
+  "platform": "Darwin arm64",
+  "python": "3.14.3",
+  "numpy": "2.6.0",
+  "rng": "PCG64DXSM",
+  "exact_counter_checks": {
+    "status": "pass",
+    "method": "independent full rational walk over all triples, checking each prefix count",
+    "threshold_cases": 462,
+    "brute_force_triple_checks": 46309
+  },
+  "results": [
+    {
+      "contrast": "c000001",
+      "term": "Naive_CD4_T_cells",
+      "original_direction": "negative",
+      "rank_count": 13713,
+      "oriented_observed_hit_ranks": [
+        246,
+        384,
+        1739
+      ],
+      "reference_request_sha256": "1fc02087bbe6138ee6b508b8c215f4aacc6e9b03ed039fe9f9d624b0f3342031",
+      "fgsea_weight_scale": 80470,
+      "seed_sequence": [
+        614207,
+        1
+      ],
+      "models": [
+        {
+          "weight_model": "exact_decimal_weights",
+          "sign_condition": "strict",
+          "observed_magnitude": 0.8733770970094822,
+          "exact_observed_magnitude": "5987/6855",
+          "prefix_ranks": 1739,
+          "extreme_triples": 6663262574,
+          "extreme_triples_by_prefix_hits": [
+            2958478830,
+            2829804155,
+            874979589
+          ],
+          "all_triples": 429685957736,
+          "unconditional_extreme_probability": 0.015507284922943475,
+          "denominator_simulation": {
+            "draws": 5000000,
+            "positive_draws_after_orientation": 2869627,
+            "balanced_draws": 67,
+            "eligible_sign_draws": 2869627,
+            "estimate": 0.5739254,
+            "wilson95": [
+              0.5734918987292407,
+              0.5743587876782946
+            ]
+          },
+          "exact_numerator_estimate": 0.027019687441858252,
+          "exact_numerator_wilson95": [
+            0.026999299489484426,
+            0.027040111564443976
+          ],
+          "direct_monte_carlo": {
+            "extreme_draws": 77025,
+            "estimate": 0.026841467549615333,
+            "wilson95": [
+              0.026655104872033254,
+              0.027029097023603284
+            ]
+          }
+        },
+        {
+          "weight_model": "fgsea_rescaled_integer_weights",
+          "sign_condition": "inclusive",
+          "observed_magnitude": 0.8733770970094822,
+          "exact_observed_magnitude": "5987/6855",
+          "prefix_ranks": 1739,
+          "extreme_triples": 6663262526,
+          "extreme_triples_by_prefix_hits": [
+            2958485232,
+            2829797705,
+            874979589
+          ],
+          "all_triples": 429685957736,
+          "unconditional_extreme_probability": 0.015507284811233982,
+          "denominator_simulation": {
+            "draws": 5000000,
+            "positive_draws_after_orientation": 2869630,
+            "balanced_draws": 67,
+            "eligible_sign_draws": 2869697,
+            "estimate": 0.5739394,
+            "wilson95": [
+              0.5735059005531454,
+              0.5743727858328777
+            ]
+          },
+          "exact_numerator_estimate": 0.027019028160872007,
+          "exact_numerator_wilson95": [
+            0.026998641289641565,
+            0.02703945120054952
+          ],
+          "direct_monte_carlo": {
+            "extreme_draws": 77026,
+            "estimate": 0.026841161279396397,
+            "wilson95": [
+              0.026654801904887702,
+              0.027028787420230228
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "contrast": "c000002",
+      "term": "CD8_T_cells",
+      "original_direction": "positive",
+      "rank_count": 13713,
+      "oriented_observed_hit_ranks": [
+        7,
+        23,
+        47
+      ],
+      "reference_request_sha256": "5ed7f0e7f463e3c0060b8e7e3295375eeb06274d5f64fc975828b91331c1634d",
+      "fgsea_weight_scale": 62455,
+      "seed_sequence": [
+        614207,
+        2
+      ],
+      "models": [
+        {
+          "weight_model": "exact_decimal_weights",
+          "sign_condition": "strict",
+          "observed_magnitude": 0.9967906637490882,
+          "exact_observed_magnitude": "6833/6855",
+          "prefix_ranks": 47,
+          "extreme_triples": 1133860,
+          "extreme_triples_by_prefix_hits": [
+            849665,
+            267980,
+            16215
+          ],
+          "all_triples": 429685957736,
+          "unconditional_extreme_probability": 2.638810925947564e-06,
+          "denominator_simulation": {
+            "draws": 5000000,
+            "positive_draws_after_orientation": 2251909,
+            "balanced_draws": 31,
+            "eligible_sign_draws": 2251909,
+            "estimate": 0.4503818,
+            "wilson95": [
+              0.4499457403244551,
+              0.450817935917995
+            ]
+          },
+          "exact_numerator_estimate": 5.859053198747294e-06,
+          "exact_numerator_wilson95": [
+            5.853384960325915e-06,
+            5.8647314319382645e-06
+          ],
+          "direct_monte_carlo": {
+            "extreme_draws": 25,
+            "estimate": 1.1101691942258767e-05,
+            "wilson95": [
+              7.520055084284216e-06,
+              1.63891557117317e-05
+            ]
+          },
+          "stratified_extreme_count_cross_check": [
+            {
+              "prefix_hits": 1,
+              "stratum_population": 4388528415,
+              "exact_extreme_fraction": 0.0001936104588262077,
+              "draws": 2000000,
+              "extreme": 363,
+              "sampled_extreme_fraction": 0.0001815,
+              "wilson95": [
+                0.00016376589558227367,
+                0.0002011541329154422
+              ],
+              "exact_fraction_in_wilson95": true
+            },
+            {
+              "prefix_hits": 2,
+              "stratum_population": 14772946,
+              "exact_extreme_fraction": 0.018139916032997073,
+              "draws": 2000000,
+              "extreme": 36190,
+              "sampled_extreme_fraction": 0.018095,
+              "wilson95": [
+                0.017911189343094974,
+                0.01828066187156233
+              ],
+              "exact_fraction_in_wilson95": true
+            }
+          ]
+        },
+        {
+          "weight_model": "fgsea_rescaled_integer_weights",
+          "sign_condition": "inclusive",
+          "observed_magnitude": 0.9967906637490882,
+          "exact_observed_magnitude": "6833/6855",
+          "prefix_ranks": 47,
+          "extreme_triples": 1133820,
+          "extreme_triples_by_prefix_hits": [
+            849620,
+            267985,
+            16215
+          ],
+          "all_triples": 429685957736,
+          "unconditional_extreme_probability": 2.6387178347043434e-06,
+          "denominator_simulation": {
+            "draws": 5000000,
+            "positive_draws_after_orientation": 2251906,
+            "balanced_draws": 31,
+            "eligible_sign_draws": 2251937,
+            "estimate": 0.4503874,
+            "wilson95": [
+              0.4499513398306603,
+              0.4508235364031849
+            ]
+          },
+          "exact_numerator_estimate": 5.858773657310003e-06,
+          "exact_numerator_wilson95": [
+            5.853105753432668e-06,
+            5.864451555355803e-06
+          ],
+          "direct_monte_carlo": {
+            "extreme_draws": 25,
+            "estimate": 1.1101553906703429e-05,
+            "wilson95": [
+              7.5199615817364505e-06,
+              1.6388951933866965e-05
+            ]
+          },
+          "stratified_extreme_count_cross_check": [
+            {
+              "prefix_hits": 1,
+              "stratum_population": 4388528415,
+              "exact_extreme_fraction": 0.0001936002048194554,
+              "draws": 2000000,
+              "extreme": 363,
+              "sampled_extreme_fraction": 0.0001815,
+              "wilson95": [
+                0.00016376589558227367,
+                0.0002011541329154422
+              ],
+              "exact_fraction_in_wilson95": true
+            },
+            {
+              "prefix_hits": 2,
+              "stratum_population": 14772946,
+              "exact_extreme_fraction": 0.018140254489524298,
+              "draws": 2000000,
+              "extreme": 36189,
+              "sampled_extreme_fraction": 0.0180945,
+              "wilson95": [
+                0.01791069184928167,
+                0.01828015936729636
+              ],
+              "exact_fraction_in_wilson95": true
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "interpretation": "Exact extreme numerator on the fixed ranking and weights. Confidence limits come from independent binomial simulation of the sign denominator. Direct Monte Carlo also checks extreme counts at its available resolution. Stratified samples independently check the rarer numerator when the first possible hit is constrained to a short prefix. The fgsea model reproduces its weight rescaling and ideal sign convention on the same canonical ordering."
+}
