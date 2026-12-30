@@ -21,9 +21,11 @@
 //! # }
 //! ```
 
+pub mod bundle;
 mod database;
 pub mod gsea;
 pub mod hardware;
+pub mod input;
 pub mod interpretation;
 pub mod knowledge;
 mod ora;

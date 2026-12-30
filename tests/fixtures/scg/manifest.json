@@ -1,0 +1,103 @@
+{
+  "command": "markers",
+  "configuration": {
+    "feature_type": "Gene Expression",
+    "gene_id_column": null,
+    "gene_symbol_column": null,
+    "group_by": [
+      "group"
+    ],
+    "marker_tests": {
+      "config": {
+        "adjustment": "bh",
+        "alternative": "two_sided",
+        "continuity_correction": false,
+        "direction": "both",
+        "fold_change": {
+          "convention": "scanpy",
+          "pseudocount": 1e-9
+        },
+        "index_memory_mb": 1024,
+        "method": "welch",
+        "min_detected": 0.0,
+        "min_log2_fold_change": 0.0,
+        "p_value": {
+          "method": "auto",
+          "permutations": 9999,
+          "seed": 0
+        },
+        "rank_by": "adjusted_p",
+        "tie_correction": true,
+        "top": 20
+      },
+      "policy": {
+        "all_genes_family": false,
+        "min_detection_difference": 0.0
+      }
+    },
+    "min_group_size": 1,
+    "normalization": null,
+    "source_expression": {
+      "count_provenance": "integer_encoded",
+      "scale": {
+        "kind": "raw_integer_counts"
+      },
+      "source_matrix": "matrix.mtx"
+    },
+    "threads_requested": 1
+  },
+  "contrasts": [
+    {
+      "artifacts": {
+        "all_tested_genes.tsv": {
+          "path": "contrasts/c000001/all_tested_genes.tsv",
+          "sha256": "3650612a359eacb39b6c75a8036fad79c0a0cdba16e1692ae09ee576e793ff7f"
+        },
+        "contrast_metadata.json": {
+          "path": "contrasts/c000001/contrast_metadata.json",
+          "sha256": "804fd88d76f06f9767c5cfe79ecae0ad7be4179ebc3938fa513a80d98c8477a1"
+        },
+        "excluded_genes.tsv": {
+          "path": "contrasts/c000001/excluded_genes.tsv",
+          "sha256": "c5d64c273ebfb0c75dbaf4fc2cd1974bff52585c5d8fa2cd6d494798545bfaee"
+        },
+        "gene_universe.tsv": {
+          "path": "contrasts/c000001/gene_universe.tsv",
+          "sha256": "1f4f79bd789150750976697774739d4aac77c03bbcc47910df4c6e669c21b230"
+        },
+        "ranked_genes.tsv": {
+          "path": "contrasts/c000001/ranked_genes.tsv",
+          "sha256": "4d33cee9f7634dfc50b09dc9cc6788e057bd30eb986d7697581caed47295730d"
+        }
+      },
+      "id": "c000001"
+    }
+  ],
+  "gene_id_namespace": "fixture",
+  "input": {
+    "files": {
+      "barcodes": {
+        "path": "barcodes.tsv",
+        "sha256": "d332705dd41aefddb011a271c9c6f8183c9c928c4e19e606b7d87c4a28a58804"
+      },
+      "features": {
+        "path": "genes.tsv",
+        "sha256": "f41e13709f6b430a4c5d4403761d8d2c152bf8ada3dc9e0e8b1611d19a4002c2"
+      },
+      "matrix": {
+        "path": "matrix.mtx",
+        "sha256": "8804a4acadb3d8176a5ceaf733ef9edac8f9292c223974c5e57877df1251933f"
+      },
+      "metadata": {
+        "path": "metadata.tsv",
+        "sha256": "f86f8662fdebd31e226947195a909d9d44486513a442d6614151755318952c84"
+      }
+    },
+    "format": "10x-mex",
+    "n_cells": 36,
+    "n_genes": 8
+  },
+  "producer_version": "0.6.1",
+  "schema": "kira.scg.enrichment/1",
+  "taxonomy_id": 9606
+}

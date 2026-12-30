@@ -12,21 +12,21 @@
     "database_memory_mapping": "linux_sealed_file_cli_and_library_verified",
     "exact_ora_and_multiplicity": "independent_cli_oracle_verified",
     "simple_preranked_gsea": "synthetic_oracle_verified",
-    "adaptive_multilevel_gsea": "experimental_multi_study_exact_calibration",
+    "adaptive_multilevel_gsea": "experimental_exact_holdout_calibration",
     "go_wang_similarity": "synthetic_verified",
     "go_topology_adjusted_testing": "unimplemented",
     "comparative_ora": "synthetic_verified",
     "comparative_gsea": "synthetic_verified",
-    "kira_scg_marker_directory": "synthetic_verified",
     "graphml_html_svg_and_evidence": "implemented",
     "linux_x86_64_avx2": "runtime_verified",
     "linux_aarch64_neon": "compile_verified",
-    "windows_and_macos": "compile_verified_runtime_pending",
+    "windows_and_macos": "macos_arm64_native_verified_windows_pending",
     "hosted_release": "gated_unverified",
     "crates_io_publish_dry_run": "release_verified",
     "competitor_biological_benchmarks": "unmeasured",
-    "external_statistical_compatibility": "scipy_gseapy_and_pyfgsea_fixtures_verified",
-    "fdr_calibration": "two_synthetic_ora_scenarios_verified",
-    "security_and_fuzz_validation": "local_asan_lsan_miri_and_dependency_checks_verified"
+    "external_statistical_compatibility": "synthetic_references_passed_two_pbmc3k_fgsea_multilevel_failures",
+    "fdr_calibration": "ora_calibration_and_gsea_simulations_executed",
+    "security_and_fuzz_validation": "local_asan_lsan_miri_and_dependency_checks_verified",
+    "kira_scg_enrichment_bundle": "live_markers_analyze_and_pbmc3k_executed"
   }
 }

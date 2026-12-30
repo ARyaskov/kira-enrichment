@@ -9,10 +9,13 @@ from itertools import combinations
 import json
 import math
 from pathlib import Path
+import platform
 from statistics import mean, median, stdev
+import subprocess
 from tempfile import TemporaryDirectory
+from time import perf_counter
 
-from validate_go_release import run
+from validate_go_release import run, sha256
 
 
 @dataclass(frozen=True)
@@ -64,6 +67,18 @@ STUDIES = (
         "TopSix": (0, 1, 2, 3, 4, 5),
     }),
 )
+
+HOLDOUT_START = 100_000
+FIXED_PILOT = 4_294_000_019
+NORMAL_95 = 1.959963984540054
+HOLDOUT_STUDY = Study(
+    "positive_skew",
+    (21, 15, 11, 9, 8, 7, 6, 5, 4, 3, 3, 2, 2, 1, 1, 0, 0, 0, -1),
+    2,
+    "standard",
+    {"Weak": (5, 9, 12, 13), "Bottom": (15, 16, 17, 18), "Top": (0, 1, 2, 3)},
+)
+
 
 
 def walk(weights, hits, direction):
@@ -229,9 +244,7 @@ def summarize(reference, rows):
     }
 
 
-def study_run(binary, directory, study, seeds):
-    args = prepare(binary, directory, study)
-    theory = exact_tails(study)
+def adaptive_rows(binary, args, study, theory, seeds):
     rows_by_term = {name: [] for name in study.sets}
     for seed in seeds:
         actual = run(binary, "gsea-multilevel", *args, "--seed", str(seed), "--permutations", "1000",
@@ -240,6 +253,13 @@ def study_run(binary, directory, study, seeds):
         for row in actual:
             validate_row(study, theory[row["id"]], row)
             rows_by_term[row["id"]].append(row)
+    return rows_by_term
+
+
+def study_run(binary, directory, study, seeds):
+    args = prepare(binary, directory, study)
+    theory = exact_tails(study)
+    rows_by_term = adaptive_rows(binary, args, study, theory, seeds)
     return {
         "ranking_size": len(study.ranks),
         "rank_score_ties": len(study.ranks) - len(set(study.ranks)),
@@ -247,6 +267,159 @@ def study_run(binary, directory, study, seeds):
         "convention": study.direction,
         "terms": {name: summarize(theory[name], rows) for name, rows in rows_by_term.items()},
     }
+
+
+def t_critical_95(replicates):
+    """Student t 0.975 quantiles for the two predeclared replicate counts."""
+    return {8: 2.3646242515927844, 16: 2.131449545559323}[replicates]
+
+
+def intervals(log_p, log_se, count):
+    """Return log bounds, encoding a probability-scale lower bound of zero as -inf."""
+    t95 = t_critical_95(count)
+    l_ratio, u_ratio = 1 - t95 * log_se, 1 + t95 * log_se
+    return {
+        "normal_log": (log_p - NORMAL_95 * log_se, min(0, log_p + NORMAL_95 * log_se)),
+        "student_t_log": (log_p - t95 * log_se, min(0, log_p + t95 * log_se)),
+        "student_t_probability": (
+            log_p + math.log(l_ratio) if l_ratio > 0 else -math.inf,
+            min(0, log_p + math.log(u_ratio)),
+        ),
+    }
+
+
+def coverage_metrics(reference, rows, replicates):
+    exact = reference["exact_tail"]
+    possible = exact is not None
+    resolved = [row for row in rows if row["log_p_value"] is not None]
+    routed = [row for row in rows if row["inference_route"] == "multilevel"]
+    split = [row for row in routed if row["log_p_value"] is not None]
+    report = {
+        "attempts": len(rows),
+        "score_direction_available": possible,
+        "resolved": len(resolved),
+        "resolution_rate": len(resolved) / len(rows),
+        "resolution_rate_wilson": wilson(len(resolved), len(rows)),
+        "multilevel_routed": len(routed),
+        "multilevel_resolved": len(split),
+        "conditional_multilevel_resolution_rate": len(split) / len(routed) if routed else None,
+        "conditional_multilevel_resolution_rate_wilson": wilson(len(split), len(routed)),
+        "computation_outcomes": dict(Counter(row["computation_outcome"] for row in rows)),
+        "evaluations": {
+            "mean": mean(row["evaluations"] for row in rows),
+            "min": min(row["evaluations"] for row in rows),
+            "max": max(row["evaluations"] for row in rows),
+        },
+        "pilot_levels": dict(Counter(row["levels"] for row in routed)),
+        "multilevel_nonzero_replicates": dict(Counter(row["multilevel_replicates_nonzero"] for row in routed)),
+    }
+    if not possible:
+        return report
+    truth = math.log(exact)
+    for name, cases in (("resolved", resolved), ("multilevel", split)):
+        errors = [row["log_p_value"] - truth for row in cases]
+        rel = [math.expm1(error) for error in errors]
+        report[f"{name}_quality"] = {
+            "relative_bias": mean(rel) if rel else None,
+            "relative_bias_mcse": stdev(rel) / len(rel)**0.5 if len(rel) > 1 else None,
+            "relative_rmse": mean(error**2 for error in rel)**0.5 if rel else None,
+            "log_rmse": mean(error**2 for error in errors)**0.5 if errors else None,
+        }
+    candidates = {}
+    for row in split:
+        for method, (lo, hi) in intervals(row["log_p_value"], row["log_monte_carlo_se"], replicates).items():
+            counts = candidates.setdefault(method, {"covered": 0, "probability_widths": [], "log_widths": []})
+            counts["covered"] += lo <= truth <= hi
+            counts["probability_widths"].append(math.exp(hi) - math.exp(lo))
+            counts["log_widths"].append(hi - lo)
+    report["intervals"] = {}
+    for method, evidence in candidates.items():
+        coverage = evidence["covered"] / len(split)
+        percentiles = wilson(evidence["covered"], len(split))
+        prob_width = median(evidence["probability_widths"])
+        log_width = median(evidence["log_widths"])
+        report["intervals"][method] = {
+            "covered": evidence["covered"],
+            "coverage": coverage,
+            "coverage_wilson": percentiles,
+            "covered_per_attempt": evidence["covered"] / len(rows),
+            "median_probability_width": prob_width,
+            "median_log_width": log_width if math.isfinite(log_width) else None,
+            "unbounded_log_width_count": sum(not math.isfinite(width) for width in evidence["log_widths"]),
+            "holds_preregistered_coverage_criterion": (
+                .90 <= coverage <= .99 and percentiles[0] <= .95 <= percentiles[1]
+                if len(split) >= 100 else None
+            ),
+        }
+    return report
+
+
+def diagnostic_rows(binary, args, study, theory, start, count, replicates, fixed):
+    db, ranks = args[1], args[3]
+    command = [
+        binary, "--db", db, "--ranking", ranks, "--weight", str(study.weight), "--score", study.direction,
+        "--start-seed", str(start), "--seeds", str(count), "--replicates", str(replicates),
+    ]
+    if fixed is not None:
+        command.extend(["--fixed-pilot-seed", str(fixed)])
+    response = subprocess.run(command, text=True, capture_output=True, check=True, timeout=3600)
+    observed = {name: [] for name in study.sets}
+    for line in response.stdout.splitlines():
+        rows = json.loads(line)
+        assert len(rows) == len(study.sets) and {row["id"] for row in rows} == study.sets.keys()
+        for row in rows:
+            validate_row(study, theory[row["id"]], row)
+            if theory[row["id"]]["exact_tail"] is not None:
+                assert row["inference_route"] == "multilevel", row
+            observed[row["id"]].append(row)
+    assert {len(rows) for rows in observed.values()} == {count}
+    return observed
+
+
+def holdout_run(binary, diagnostic, root, count, full):
+    experiments = dict()
+    began = perf_counter()
+    for study in (*STUDIES, HOLDOUT_STUDY):
+        args = prepare(binary, root / study.name, study)
+        theory = exact_tails(study)
+        experiments[study.name] = {"oracle": theory, "routes": {}}
+        routes = experiments[study.name]["routes"]
+        start = perf_counter()
+        adaptive = adaptive_rows(binary, args, study, theory, range(HOLDOUT_START, HOLDOUT_START + count))
+        routes["adaptive"] = {
+            "seconds": perf_counter() - start,
+            "terms": {name: coverage_metrics(theory[name], rows, 8) for name, rows in adaptive.items()},
+        }
+        for mode, replicates, fixed in (
+            ("isolated_varying_pilot", 8, None),
+            ("isolated_fixed_pilot", 8, FIXED_PILOT),
+            ("isolated_more_replicates", 16, None),
+        ):
+            start = perf_counter()
+            observed = diagnostic_rows(diagnostic, args, study, theory, HOLDOUT_START, count, replicates, fixed)
+            routes[mode] = {
+                "seconds": perf_counter() - start,
+                "terms": {name: coverage_metrics(theory[name], rows, replicates) for name, rows in observed.items()},
+            }
+    return {
+        "suite": "full" if full else "smoke",
+        "binary_sha256": sha256(binary),
+        "diagnostic_binary_sha256": sha256(diagnostic),
+        "tool_version": subprocess.check_output([binary, "--version"], text=True).strip(),
+        "platform": platform.platform(),
+        "recorded_baseline_sha256": sha256(Path(__file__).resolve().parents[1] / "benchmarks/gsea-multilevel-calibration.json"),
+        "seed_range_inclusive": [HOLDOUT_START, HOLDOUT_START + count - 1],
+        "fixed_pilot_seed": FIXED_PILOT,
+        "coverage_criterion": (
+            "Conditional intervals should cover 90% to 99%, with the Wilson interval including 95%, "
+            "in every term and route with at least 100 resolved multilevel estimates. "
+            "Terms sharing estimates are not pooled."
+        ),
+        "scientific_status": "experimental_diagnostics",
+        "wall_seconds": perf_counter() - began,
+        "studies": experiments,
+    }
+
 
 
 def budget_check(binary, directory):
@@ -297,13 +470,25 @@ def equal_weighted_tail_check(binary, directory):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
-    parser.add_argument("--seeds", type=int, default=128, help="number of consecutive seeds starting at zero")
+    parser.add_argument("--seeds", type=int, help="number of consecutive seeds in the selected suite")
+    parser.add_argument("--suite", choices=("baseline", "smoke", "full"), default="baseline")
+    parser.add_argument("--diagnostic-binary", type=Path, help="built gsea_multilevel_diagnostic example")
     args = parser.parse_args()
-    if args.seeds < 2:
-        parser.error("--seeds must be at least two")
+    if args.seeds is None:
+        args.seeds = 8 if args.suite == "smoke" else 128
+    if not 2 <= args.seeds < HOLDOUT_START:
+        parser.error(f"--seeds must be in [2, {HOLDOUT_START})")
     binary = args.binary.resolve()
     with TemporaryDirectory(prefix="kira-multilevel-calibration-") as root:
         directory = Path(root)
+        if args.suite != "baseline":
+            if args.diagnostic_binary is None:
+                parser.error("--diagnostic-binary is required for holdout runs")
+            output = holdout_run(binary, args.diagnostic_binary.resolve(), directory, args.seeds, args.suite == "full")
+            output["budget_control"] = budget_check(binary, directory / "budget_control")
+            output["equal_weighted_tail_control"] = equal_weighted_tail_check(binary, directory / "weighted_control")
+            print(json.dumps(output, indent=2, sort_keys=True, allow_nan=False))
+            return
         output = {
             "algorithm": "standard library exact full rank walks with integer steps and rational score grouping",
             "seed_range_inclusive": [0, args.seeds - 1],

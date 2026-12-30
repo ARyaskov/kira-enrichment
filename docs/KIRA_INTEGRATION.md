@@ -6,7 +6,7 @@ This document records evidence from local sibling checkouts, cached releases, an
 
 | Repository | Local revision | Package version | Local default branch | Evidence and potential use |
 | --- | --- | --- | --- | --- |
-| `kira-scg` | `3b7c934590958acc74d05f096b292464267be9c5` | 0.2.0 | `main` | Marker output and testing-family contract in `src/commands/markers.rs`, `src/markers.rs`, and `docs/MARKERS.md`. Details are in [INTEROPERABILITY_WITH_KIRA_SCG.md](INTEROPERABILITY_WITH_KIRA_SCG.md). |
+| `kira-scg` | `1f6de17b9ee9b3ee49b2a7b278e186a2cded0868` | 0.6.1 | `main` | Complete evidence bundle in `src/enrichment.rs` and `src/markers.rs`. Details are in [INTEROPERABILITY_WITH_KIRA_SCG.md](INTEROPERABILITY_WITH_KIRA_SCG.md). |
 | `kira-biodata-manager` | `47c66da226d6c81c33ad04315f6e6ab753b65c9d` | 0.4.0 | `main` | Acquires knowledge files, maintains project and shared caches, records metadata, and checks SHA-256 digests. See `src/app.rs`, `src/knowledge.rs`, `docs/PIPELINE.md`, and `docs/FORMATS.md`. |
 | `kira-reference` | `d6bb9eac4d53acdbc2fb74c969ce642fbbca4cb779ae31f5348af040e1b86eb9` | 0.1.0 | `main` | `ReferenceBuilder`, `ReferenceDb`, and `Lookup` expose indexed annotation queries. See `src/lib.rs`, `src/db.rs`, `src/builder.rs`, and `src/main.rs`. |
 | `kira-matrix` | `3d02440746f486fc7cf441bbe8ba720617cbf8166f174b10862e12ee2d99d556` | 0.1.0 | `main` | CSR, CSC, and COO matrices, sparse multiplication, and moments are exported by `src/lib.rs`. |
@@ -26,7 +26,7 @@ The following published crate sources were inspected from the local Cargo regist
 
 ## Live upstream revisions
 
-Public HEAD matched the local revision for kira-scg, kira-biodata-manager, kira-reference, kira-scio, kira-spatial, kira-atac, and kira-junctions. The public kira-simd HEAD matched the cached 0.1.0 crate revision. Public queries for kira-de and kira-genesets did not find repositories.
+At the original inventory date, public HEAD matched the local revision for kira-biodata-manager, kira-reference, kira-scio, kira-spatial, kira-atac, and kira-junctions. The public kira-simd HEAD matched the cached 0.1.0 crate revision. Public queries for kira-de and kira-genesets did not find repositories.
 
 | Repository | Current branch and revision | Manifest and API evidence |
 | --- | --- | --- |

@@ -1,0 +1,358 @@
+{
+  "schema": "kira.enrichment.reference_evidence/1",
+  "date": "2026-12-30",
+  "platform": "macOS-27.0.1-arm64-arm-64bit-Mach-O",
+  "binary_version": "0.2.0",
+  "binary_sha256": "19596562c3ce508bf6bd65c7b3486c14497a7068e1fdda7c1207ba5bbe633f9d",
+  "python": "3.15.0b2",
+  "R": "4.6.2",
+  "R_packages": {
+    "jsonlite": "2.1.0",
+    "BiocVersion": "3.24.0",
+    "BiocParallel": "1.48.1",
+    "fgsea": "1.40.0",
+    "clusterProfiler": "4.22.1",
+    "DOSE": "4.8.0",
+    "topGO": "2.66.0",
+    "GO.db": "3.24.0",
+    "enrichit": "0.2.8"
+  },
+  "serial_native_and_R": {
+    "command": "python3 validation/references/run.py --binary \"$ENRICH\" --work \"$FRESH_REFERENCE_DIR\" --strict",
+    "totals": {
+      "pass": 60,
+      "fail": 0,
+      "non-comparable": 7,
+      "unavailable": 0
+    },
+    "wall_seconds": 73.6,
+    "peak_rss_bytes": 726466560,
+    "metrics": {
+      "mixed_ora": {
+        "native_rows_checked": 72,
+        "max_absolute_raw_p_error": 5.828670879282072e-16,
+        "max_absolute_log_p_error": 4.440892098500626e-15,
+        "max_absolute_adjusted_log_p_error": 4.440892098500626e-15,
+        "finite_log_underflow_observations": 0
+      },
+      "mixed_clusterProfiler_native_projection": {
+        "comparison": "clusterProfiler_enricher",
+        "status": "non-comparable",
+        "population": 12,
+        "package_population": 11,
+        "terms": 2,
+        "native_only": [
+          "negative",
+          "zero-overlap"
+        ]
+      },
+      "topGO_classic_Fisher_matched_ontology": {
+        "comparison": "topGO_classic_Fisher_matched_ontology",
+        "status": "pass",
+        "terms": 21,
+        "effective_population": 8,
+        "effective_foreground": 3,
+        "worst": {
+          "term": "GO:0006139",
+          "actual": 0.821428571428572,
+          "expected": 0.8214285714285714,
+          "absolute_error": 5.551115123125783e-16,
+          "relative_error": 6.75787928032704e-16,
+          "pass": true
+        }
+      },
+      "fgsea_simple": {
+        "status": "pass",
+        "comparisons": 9,
+        "significance_matches": 9,
+        "rank_correlation_by_seed": {
+          "31": 1.0,
+          "73": 1.0,
+          "149": 1.0
+        },
+        "max_absolute_p_error": 0.014474407216877233,
+        "max_absolute_nes_error": 0.016551558322559945,
+        "max_absolute_es_error": 3.885780586188048e-16,
+        "unresolved": 0
+      },
+      "fgsea_multilevel": {
+        "status": "pass",
+        "comparisons": 9,
+        "significance_matches": 9,
+        "rank_correlation_by_seed": {
+          "104760": 1.0,
+          "104802": 1.0,
+          "104878": 1.0
+        },
+        "max_absolute_p_error": 0.009618254141705251,
+        "max_absolute_nes_error": 0.01676982961027984,
+        "max_absolute_es_error": 3.885780586188048e-16,
+        "unresolved": 0
+      },
+      "rare_ora": {
+        "native_rows_checked": 54,
+        "max_absolute_raw_p_error": 2.220446049250313e-16,
+        "max_absolute_log_p_error": 1.1368683772161603e-12,
+        "max_absolute_adjusted_log_p_error": 2.9558577807620168e-12,
+        "finite_log_underflow_observations": 24
+      },
+      "rare_clusterProfiler_native_projection": {
+        "comparison": "clusterProfiler_enricher",
+        "status": "non-comparable",
+        "population": 2000,
+        "package_population": 2000,
+        "terms": 2,
+        "native_only": [
+          "rare_lower"
+        ]
+      },
+      "exact_rare_positive_tail": {
+        "comparison": "exact_rare_positive_tail",
+        "status": "pass",
+        "exact_p": 0.00020024028834601522,
+        "sign_conditioned_denominator": 4994,
+        "estimates": {
+          "native": 0.00017399416461842324,
+          "fgsea/104760": 0.000101411740591154,
+          "fgsea/104802": 0.000193733143356471,
+          "fgsea/104878": 0.000302763561939038
+        }
+      }
+    },
+    "source_sha256": {
+      "candidate-binary": "19596562c3ce508bf6bd65c7b3486c14497a7068e1fdda7c1207ba5bbe633f9d",
+      "run.py": "6f61112de89afdcc11797e13be8bb1a0a253f0af0a198b7d3988c2de36d4ee4a",
+      "reference.R": "aaa5d2847ae4f5b8aaea90373822acce203c1123ef624f26d24497e2d9bc2a79",
+      "scenarios.json": "4384c0e5f70cddf1cfb8fd62265d84a9d40a41528e132960aa65de5fda6d7cc8"
+    }
+  },
+  "matched_native_projection_reruns": {
+    "mixed": [
+      {
+        "comparison": "clusterProfiler_matched_native",
+        "status": "pass",
+        "terms": 2,
+        "max_absolute_p_error": 2.220446049250313e-16,
+        "max_absolute_adjusted_p_error": 2.220446049250313e-16
+      },
+      {
+        "comparison": "topGO_matched_native",
+        "status": "pass",
+        "terms": 21,
+        "max_absolute_p_error": 5.551115123125783e-16,
+        "max_absolute_adjusted_p_error": null
+      }
+    ],
+    "rare": [
+      {
+        "comparison": "clusterProfiler_matched_native",
+        "status": "pass",
+        "terms": 2,
+        "max_absolute_p_error": 2.220446049250313e-16,
+        "max_absolute_adjusted_p_error": 2.220446049250313e-16
+      }
+    ]
+  },
+  "negative_control": {
+    "expected_exit_code": 1,
+    "observed_exit_code": 1,
+    "corrupted_base_R_ORA_groups_detected": 18
+  },
+  "scipy": {
+    "alternatives": [
+      "greater",
+      "less",
+      "two-sided"
+    ],
+    "max_absolute_log_bh_error": 1.1368683772161603e-12,
+    "max_absolute_log_p_error": 1.1368683772161603e-12,
+    "max_absolute_scipy_fisher_error": 4.440892098500626e-16,
+    "max_absolute_scipy_hypergeom_error": 4.440892098500626e-16,
+    "scenarios": 3,
+    "scipy_version": "1.18.1",
+    "tested_rows": 189,
+    "underflow_with_finite_log": 4
+  },
+  "python_gsea": {
+    "gseapy_version": "1.3.2",
+    "multilevel": {
+      "estimated_p": [
+        0.00016204621293436374,
+        0.00022845732037529446,
+        8.93493561894399e-05
+      ],
+      "estimates_order": [
+        "kira-enrichment",
+        "GSEApy",
+        "PyFgsea"
+      ],
+      "exact_positive_tail_probability": 0.00020024028834601522,
+      "gene_set_size": 4,
+      "native_evaluations": 75013,
+      "native_log_probability_standard_error": 0.1717927477505825,
+      "ranking_size": 24,
+      "seed_order": [
+        7,
+        19,
+        31
+      ],
+      "weight": 0
+    },
+    "pyfgsea_version": "0.2.0",
+    "weighted_simple": {
+      "comparisons": [
+        {
+          "es": [
+            -0.47354336790995366,
+            -0.47354336790995366,
+            -0.4735433679099537
+          ],
+          "gseapy_leading_edge_agreement": true,
+          "id": "DownMixed",
+          "leading_edge_size": 8,
+          "nes": [
+            -1.5312643323136348,
+            -1.5260521083496936,
+            -1.5219294673839192
+          ],
+          "nominal_p": [
+            0.049073610415623435,
+            0.05231914679545226,
+            0.047147147147147156
+          ],
+          "pyfgsea_estimator": "aligned expected log-error selected the simple estimator"
+        },
+        {
+          "es": [
+            0.24483735996760697,
+            0.24483735996760697,
+            0.24483735996760697
+          ],
+          "gseapy_leading_edge_agreement": true,
+          "id": "Spread",
+          "leading_edge_size": 3,
+          "nes": [
+            0.7629094343752368,
+            0.7642158707219837,
+            0.7568552722072808
+          ],
+          "nominal_p": [
+            0.7903711133400201,
+            0.7819,
+            0.7797383029341792
+          ],
+          "pyfgsea_estimator": "aligned expected log-error selected the simple estimator"
+        },
+        {
+          "es": [
+            0.5112919576481189,
+            0.511291957648119,
+            0.511291957648119
+          ],
+          "gseapy_leading_edge_agreement": true,
+          "id": "UpMixed",
+          "leading_edge_size": 9,
+          "nes": [
+            1.6586062036857643,
+            1.6642241323276414,
+            1.6670845370098952
+          ],
+          "nominal_p": [
+            0.021971437131728753,
+            0.022963258785942492,
+            0.02286341853035144
+          ],
+          "pyfgsea_estimator": "aligned expected log-error selected the simple estimator"
+        }
+      ],
+      "effective_set_sizes": [
+        16,
+        16,
+        14
+      ],
+      "estimates_order": [
+        "kira-enrichment",
+        "GSEApy",
+        "PyFgsea"
+      ],
+      "permutations_per_size": 20000,
+      "pyfgsea_nes_draws_per_size": 5000,
+      "ranking_size": 200,
+      "runtime_seconds": [
+        0.06180295800004387,
+        0.642879583996546,
+        0.07387512500281446
+      ],
+      "seed_order": [
+        31,
+        13,
+        91
+      ],
+      "weight": 1
+    }
+  },
+  "ora_calibration": {
+    "correlated_null": {
+      "actual_replications": 128,
+      "empirical_fdr": {
+        "mean": 0.015625,
+        "monte_carlo_standard_error": 0.011004959288293975
+      },
+      "empirical_power": null,
+      "nominal_fdr": 0.05,
+      "numerical_failures": 0,
+      "seed": 1729,
+      "tested_rows": 7680,
+      "truth": "sixty true hypergeometric nulls"
+    },
+    "planted_signal": {
+      "actual_replications": 128,
+      "empirical_fdr": {
+        "mean": 0.002130681818181818,
+        "monte_carlo_standard_error": 0.0012204250650274693
+      },
+      "empirical_power": {
+        "mean": 1.0,
+        "monte_carlo_standard_error": 0.0
+      },
+      "nominal_fdr": 0.05,
+      "numerical_failures": 0,
+      "seed": 1730,
+      "tested_rows": 8960,
+      "truth": "ten enriched and sixty conservatively depleted terms"
+    }
+  },
+  "not_run": [
+    "Broad GSEAPreranked export was not provided"
+  ],
+  "final_strict_rerun": {
+    "binary_sha256": "b73dbd21d16f0a0f7d521a5bb14a8575c6fb264c81b7994826740506ecc40f97",
+    "python": "3.14.7",
+    "package_versions": {
+      "jsonlite": "2.1.0",
+      "BiocVersion": "3.24.0",
+      "BiocParallel": "1.48.1",
+      "fgsea": "1.40.0",
+      "clusterProfiler": "4.22.1",
+      "DOSE": "4.8.0",
+      "topGO": "2.66.0",
+      "GO.db": "3.24.0",
+      "enrichit": "0.2.8"
+    },
+    "totals": {
+      "pass": 60,
+      "fail": 0,
+      "non-comparable": 7,
+      "unavailable": 0
+    },
+    "wall_seconds": 29.58,
+    "peak_rss_bytes": 718258176,
+    "negative_control_totals": {
+      "pass": 42,
+      "fail": 18,
+      "non-comparable": 7,
+      "unavailable": 0
+    },
+    "negative_control_exit": 1
+  }
+}

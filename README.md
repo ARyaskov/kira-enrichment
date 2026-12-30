@@ -4,14 +4,14 @@ Offline functional enrichment for gene lists and complete signed rankings. The R
 
 ## Build and install
 
-Install Rust **1.100.1** and build on a 64-bit host. The analysis engines require AVX2 with OS register support on x86_64 or NEON on aarch64. The hardware design baseline is 4 GiB installed RAM. Current measurements cover Linux x86_64. See [hardware support](docs/HARDWARE.md).
+Install Rust **1.100.1** and build on a 64-bit host. The analysis engines require AVX2 with OS register support on x86_64 or NEON on aarch64. The hardware design baseline is 4 GiB installed RAM. Measurements include Linux x86_64 and native Apple Silicon. See [hardware support](docs/HARDWARE.md).
 
 ```sh
 cargo build --release --locked
 cargo install --locked --path .
 ```
 
-Cargo dependencies must be available during installation. The resulting application runs without network access and without Python or R. The optional SciPy validation script is a development tool.
+Cargo dependencies must be available during installation. The resulting application runs without network access and without Python or R. R and Python are used in the development-only validation suites.
 
 ## Compile a knowledge database
 
@@ -52,15 +52,16 @@ Supply a two-column RNK or TSV with one explicit signed score for every eligible
 ## Compare groups and use KIRA outputs
 
 ```sh
-kira-enrichment run --markers tests/fixtures/scg \
-  --universe tests/fixtures/universe.tsv --db fixture.kenrich \
-  --direction up --out marker-enrichment
+kira-enrichment validate-bundle --bundle tests/fixtures/scg --db fixture.kenrich --strict-universe
+kira-enrichment run --bundle tests/fixtures/scg --db fixture.kenrich \
+  --method both --max-marker-padj 0.05 --direction split --min-size 1 \
+  --seed 42 --strict-universe --out marker-enrichment
 
 kira-enrichment compare --manifest groups.tsv --db fixture.kenrich \
   --scope global --threads 4 --out comparison
 ```
 
-For `compare`, use a TSV with `group`, `genes`, and `universe` columns. Paths are relative to the manifest. ORA can run each group separately or adjust one joint family across all groups. A marker directory can contain the upstream summary and pipeline metadata. Supply a universe independently of any selected or truncated markers. See [kira-scg interoperability](docs/INTEROPERABILITY_WITH_KIRA_SCG.md) and [comparative enrichment](docs/COMPARATIVE_ENRICHMENT.md).
+For `compare`, use a TSV with `group`, `genes`, and `universe` columns. Paths are relative to the manifest. ORA can run each group separately or adjust one joint family across all groups. Use `kira-scg markers` or `kira-scg analyze` with `--export-enrichment`, `--taxonomy-id` and `--gene-id-namespace` to generate the complete bundle. ORA requires a marker probability cutoff. GSEA uses the full signed ranking independently of that cutoff. See [kira-scg interoperability](docs/INTEROPERABILITY_WITH_KIRA_SCG.md) and [comparative enrichment](docs/COMPARATIVE_ENRICHMENT.md).
 
 ## Library
 
@@ -83,6 +84,6 @@ The example explicitly chooses the entire fixture catalog as background. Product
 
 ## Validation and status
 
-See [benchmark measurements](docs/BENCHMARKS.md), [statistical validation](docs/STATISTICAL_VALIDATION.md), and the [engineering report](docs/ENGINEERING_REPORT.md). This development baseline has synthetic oracle and interoperability checks and a pinned yeast GO positive control. Broader published data validation, external tool compatibility, native aarch64 execution, and hosted release verification remain outstanding.
+See [benchmark measurements](docs/BENCHMARKS.md), [statistical validation](docs/STATISTICAL_VALIDATION.md), and the [engineering report](docs/ENGINEERING_REPORT.md). The [0.2.0 validation report](docs/VALIDATION_0.2.0.md) records PBMC3k, R and Python comparisons and release gaps, including two failed stochastic comparisons. See the [reproduction commands](validation/README.md).
 
 The project source is MIT-licensed. Third-party knowledge remains subject to provider terms even when encoded into a compiled database.

@@ -1,0 +1,72 @@
+name: SCG enrichment
+
+on:
+  pull_request:
+  push:
+  workflow_dispatch:
+    inputs:
+      scg_ref:
+        description: Public kira-scg commit SHA with bundle export
+        required: true
+        type: string
+      references:
+        description: Run strict R comparisons on a provisioned validation host
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  fixture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: cargo build --locked --release
+      - name: Fixture only (no live SCG process)
+        run: python3 -B validation/run_scg_e2e.py --fixture-only --enrich target/release/kira-enrichment --work "$RUNNER_TEMP/fixture"
+  live:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Require an immutable public producer revision
+        env:
+          SCG_REF: ${{ inputs.scg_ref }}
+        run: '[[ "$SCG_REF" =~ ^[0-9a-f]{40}$ ]]'
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ARyaskov/kira-scg
+          ref: ${{ inputs.scg_ref }}
+          path: producer
+          persist-credentials: false
+      - run: cargo build --locked --release
+      - run: cargo build --locked --release
+        working-directory: producer
+      - name: Run both live producer commands and check golden drift
+        run: python3 -B validation/run_scg_e2e.py --scg producer/target/release/kira-scg --enrich target/release/kira-enrichment --work "$RUNNER_TEMP/live"
+  references:
+    if: github.event_name == 'workflow_dispatch' && inputs.references
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+        with:
+          r-version: '4.6.2'
+      - run: cargo build --release --locked
+      - name: Install and verify pinned independent references
+        run: |
+          mkdir -p "$RUNNER_TEMP/library"
+          echo "R_LIBS_USER=$RUNNER_TEMP/library" >> "$GITHUB_ENV"
+          R_LIBS_USER="$RUNNER_TEMP/library" Rscript --vanilla validation/references/install.R
+      - name: Require the live R processes and enforce numerical tolerances
+        run: python3 -B validation/references/run.py --binary target/release/kira-enrichment --work "$RUNNER_TEMP/references" --strict

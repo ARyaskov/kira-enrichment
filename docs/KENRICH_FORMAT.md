@@ -12,7 +12,7 @@ KENRICH is an immutable single-taxon snapshot with explicit byte order and secti
 | 60 | 32 | SHA-256 of the raw membership bytes |
 | 92 | Variable | JSON index followed by membership arrays |
 
-The writer pads the JSON index with up to three ASCII spaces. The padding is part of the index length and digest and aligns the memberships to a four-byte boundary without changing v1. Older readers accept the padding. Older unaligned v1 snapshots are still supported through little-endian decoding.
+The writer pads the JSON index with up to three ASCII spaces. The padding is part of the index length and digest and aligns the memberships to a four-byte boundary. The same v1 decoder reads unaligned memberships as little-endian values.
 
 The index stores inspection metadata, lexical canonical identifiers, namespace-specific alias postings, sorted collection and term records, and optional GO graph source records. The `count` in each term record defines the length of its contiguous array of little-endian `u32` gene keys. Keys index the canonical dictionary and must be strictly increasing within an array. An identifier alias can point to multiple canonical keys. The graph's lookup indexes are reconstructed and validated at open.
 

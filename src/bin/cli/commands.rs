@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::input;
+mod bundle_cli;
 
 #[derive(Parser)]
 #[command(
@@ -118,7 +119,9 @@ enum Command {
     },
     #[command(visible_alias = "prerank")]
     Gsea(GseaArgs),
+    /// Run simple preranked GSEA with size-matched permutations.
     GseaSimple(GseaArgs),
+    /// Run experimental multilevel preranked GSEA.
     GseaMultilevel(GseaArgs),
     Explain {
         #[arg(value_enum)]
@@ -130,22 +133,10 @@ enum Command {
         #[arg(required = true)]
         p: Vec<f64>,
     },
-    Run {
-        #[command(flatten)]
-        analysis: Analysis,
-        #[command(flatten)]
-        options: OraArgs,
-        #[arg(long)]
-        markers: PathBuf,
-        #[arg(long)]
-        marker_summary: Option<PathBuf>,
-        #[arg(long, default_value = "ora", value_parser = ["ora"])]
-        method: String,
-        #[arg(long, default_value = "contrast", value_parser = ["contrast"])]
-        group_by: String,
-        #[arg(long, value_enum, default_value = "both")]
-        direction: MarkerDirection,
-    },
+    /// Validate every contrast and its database mapping without running tests.
+    ValidateBundle(bundle_cli::Source),
+    /// Analyze complete SCG evidence. ORA requires --max-marker-padj.
+    Run(Box<bundle_cli::Run>),
     #[command(visible_alias = "batch")]
     Compare(Box<CompareArgs>),
 }
@@ -349,13 +340,6 @@ enum Tail {
     Greater,
     Less,
     TwoSided,
-}
-
-#[derive(Clone, Copy, ValueEnum)]
-enum MarkerDirection {
-    Both,
-    Up,
-    Down,
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -847,6 +831,34 @@ fn significant(row: &OraResult<'_>, fdr: f64) -> bool {
     fdr > 0.0 && row.log_adjusted_p <= fdr.ln()
 }
 
+fn write_ora_evidence(
+    out: &Path,
+    db: &MappedDatabase,
+    group: GroupView<'_, '_>,
+    rows: &[Value],
+    fdr: f64,
+    threshold: f64,
+) -> Result<()> {
+    let themes = interpretation::simplify(db, group.rows, fdr, threshold)?;
+    let network = interpretation::network(db, group.rows, fdr, threshold)?;
+    let report = interpretation::report_html(db, group.rows, fdr, threshold)?;
+    let evidence = interpretation::interpret(db, group.rows, fdr)?;
+    write_json(&out.join("results.json"), &rows)?;
+    let result = group.rows;
+    let groups = [group];
+    write_ora_table(&out.join("all_tested_terms.tsv"), db, &groups, None)?;
+    write_ora_table(&out.join("significant_terms.tsv"), db, &groups, Some(fdr))?;
+    write_json(&out.join("functional_themes.json"), &themes)?;
+    write_text(&out.join("interpretation.md"), &evidence)?;
+    write_text(&out.join("enrichment.graphml"), &network.to_graphml())?;
+    write_text(&out.join("report.html"), &report)?;
+    write_text(
+        &out.join("dotplot.svg"),
+        &interpretation::dotplot_svg(db, result, fdr)?,
+    )?;
+    Ok(())
+}
+
 fn checked_ora(analysis: &Analysis, options: &OraArgs, path: &Path) -> Result<()> {
     options.check()?;
     input::require_one_stdin(&[&analysis.universe, path])?;
@@ -860,32 +872,18 @@ fn checked_ora(analysis: &Analysis, options: &OraArgs, path: &Path) -> Result<()
         &[("universe", &analysis.universe), ("foreground", path)],
     )?;
     info["analysis"] = ora_metadata(options);
+    info["threads"] = json!(options.threads);
+    info["threads_used"] = json!(1);
     let rows: Vec<_> = result.iter().map(|r| ora_row(&db, r)).collect();
     if let Some(out) = &analysis.out {
-        let themes =
-            interpretation::simplify(&db, &result, options.fdr, options.similarity_threshold)?;
-        let network =
-            interpretation::network(&db, &result, options.fdr, options.similarity_threshold)?;
-        let report =
-            interpretation::report_html(&db, &result, options.fdr, options.similarity_threshold)?;
-        let evidence = interpretation::interpret(&db, &result, options.fdr)?;
         checked_output(out)?;
-        write_json(&out.join("results.json"), &rows)?;
-        let groups = [GroupResult::single(&result)];
-        write_ora_table(&out.join("all_tested_terms.tsv"), &db, &groups, None)?;
-        write_ora_table(
-            &out.join("significant_terms.tsv"),
+        write_ora_evidence(
+            out,
             &db,
-            &groups,
-            Some(options.fdr),
-        )?;
-        write_json(&out.join("functional_themes.json"), &themes)?;
-        write_text(&out.join("interpretation.md"), &evidence)?;
-        write_text(&out.join("enrichment.graphml"), &network.to_graphml())?;
-        write_text(&out.join("report.html"), &report)?;
-        write_text(
-            &out.join("dotplot.svg"),
-            &interpretation::dotplot_svg(&db, &result, options.fdr)?,
+            GroupResult::single(&result),
+            &rows,
+            options.fdr,
+            options.similarity_threshold,
         )?;
         write_universe(out, &db, &universe)?;
         write_provenance(out, "ora", &info)?;
@@ -1248,170 +1246,6 @@ fn group_output(
     }
 }
 
-fn run_markers(
-    analysis: Analysis,
-    options: OraArgs,
-    markers: PathBuf,
-    marker_summary: Option<PathBuf>,
-    direction: MarkerDirection,
-) -> Result<()> {
-    options.check()?;
-    let marker_file = if markers.is_dir() {
-        markers.join("markers.tsv")
-    } else {
-        markers.clone()
-    };
-    let discovered_summary = markers.join("summary.json");
-    let marker_summary =
-        marker_summary.or_else(|| discovered_summary.is_file().then_some(discovered_summary));
-    input::require_one_stdin(&[&analysis.universe, &marker_file])?;
-    let db = Database::open_prefer_mapped(&analysis.query.db)?;
-    let ns = namespace(&analysis.query, &db);
-    let universe = GeneUniverse::new(&db, genes(&db, ns, &analysis.universe)?)?;
-    let mut table = input::table(&marker_file)?;
-    let mut rows = table.records();
-    let first = rows
-        .next()
-        .transpose()
-        .map_err(|e| input::csv_error(&marker_file, e))?
-        .ok_or_else(|| Error::Invalid("marker table is empty".into()))?;
-    let id = input::column(&first, "gene_id")?;
-    let group = input::column(&first, "group")?;
-    let reference = input::column(&first, "reference")?;
-    let effect = input::column(&first, "log2_fold_change")?;
-    let mut selected = BTreeMap::<(String, String), Vec<GeneId>>::new();
-    let mut raw_counts = BTreeMap::new();
-    let mut omitted = 0;
-    for (i, row) in rows.enumerate() {
-        let row = row.map_err(|e| input::csv_error(&marker_file, e))?;
-        if row[group].is_empty() || row[reference].is_empty() {
-            return Err(Error::Invalid(format!(
-                "marker row {} has no group or reference",
-                i + 2
-            )));
-        }
-        let key = (row[group].to_owned(), row[reference].to_owned());
-        *raw_counts.entry(key.clone()).or_insert(0_u64) += 1;
-        let matched = match direction {
-            MarkerDirection::Both => true,
-            MarkerDirection::Up | MarkerDirection::Down if row[effect].is_empty() => false,
-            MarkerDirection::Up | MarkerDirection::Down => {
-                let value = row[effect]
-                    .parse::<f64>()
-                    .ok()
-                    .filter(|v| v.is_finite())
-                    .ok_or_else(|| {
-                        Error::Invalid(format!("invalid fold change on marker row {}", i + 2))
-                    })?;
-                if matches!(direction, MarkerDirection::Up) {
-                    value > 0.0
-                } else {
-                    value < 0.0
-                }
-            }
-        };
-        if matched {
-            selected
-                .entry(key)
-                .or_default()
-                .push(db.resolve_required(ns, &row[id])?);
-        } else {
-            omitted += 1;
-        }
-    }
-    let mut paths: Vec<(&str, &Path)> =
-        vec![("universe", &analysis.universe), ("markers", &marker_file)];
-    if let Some(summary_path) = &marker_summary {
-        let summary: Value = serde_json::from_reader(input::reader(summary_path)?)?;
-        let contrasts = summary
-            .get("contrasts")
-            .and_then(Value::as_array)
-            .ok_or_else(|| Error::Invalid("marker summary has no contrasts array".into()))?;
-        let mut observed = BTreeMap::new();
-        for entry in contrasts {
-            let group = scg_label(&entry["group"])?;
-            let reference = if entry.get("reference") == Some(&Value::Null) {
-                "rest".to_owned()
-            } else {
-                scg_label(&entry["reference"])?
-            };
-            let count = entry["selected_markers"].as_u64().ok_or_else(|| {
-                Error::Invalid("invalid selected_markers count in marker summary".into())
-            })?;
-            if observed.insert((group, reference), count).is_some() {
-                return Err(Error::Invalid(
-                    "duplicate contrast in marker summary".into(),
-                ));
-            }
-        }
-        observed.retain(|_, count| *count != 0);
-        if observed != raw_counts {
-            return Err(Error::Invalid(
-                "marker table and summary contrast counts differ".into(),
-            ));
-        }
-        paths.push(("marker_summary", summary_path));
-    }
-    let pipeline = markers.join("pipeline_step.json");
-    if pipeline.is_file() {
-        paths.push(("marker_pipeline_step", &pipeline));
-    }
-    let direction = match direction {
-        MarkerDirection::Both => "both",
-        MarkerDirection::Up => "up",
-        MarkerDirection::Down => "down",
-    };
-    let jobs: Vec<_> = selected
-        .values()
-        .map(|foreground| (&universe, foreground.as_slice()))
-        .collect();
-    let batches = ora_batch(&jobs, &options.options(), options.threads)?;
-    let results = selected
-        .keys()
-        .zip(batches)
-        .map(|((group, reference), rows)| GroupResult {
-            group: group.clone(),
-            reference: reference.clone(),
-            direction: direction.to_owned(),
-            rows,
-        })
-        .collect::<Vec<_>>();
-    if results.is_empty() {
-        return Err(Error::Invalid(
-            "no marker groups contain rows for the requested direction".into(),
-        ));
-    }
-    let mut info = provenance(&analysis.query, &db, &paths)?;
-    info["threads"] = json!(options.threads);
-    info["analysis"] = ora_metadata(&options);
-    info["excluded_marker_rows"] = json!(omitted);
-    info["tested_contrasts_from_marker_input"] = json!(raw_counts.len());
-    group_output(
-        analysis.out.as_deref(),
-        &db,
-        &results,
-        &info,
-        options.fdr,
-        "marker_enrichment",
-    )?;
-    if let Some(out) = &analysis.out {
-        write_universe(out, &db, &universe)?;
-    }
-    Ok(())
-}
-
-fn scg_label(value: &Value) -> Result<String> {
-    let labels = value
-        .as_array()
-        .filter(|labels| !labels.is_empty() && labels.iter().all(|label| label.as_str().is_some()))
-        .ok_or_else(|| Error::Invalid("invalid group labels in kira-scg marker summary".into()))?;
-    if let [label] = labels.as_slice() {
-        Ok(label.as_str().unwrap().to_owned())
-    } else {
-        Ok(serde_json::to_string(labels)?)
-    }
-}
-
 struct ManifestGroup {
     name: String,
     signal: PathBuf,
@@ -1584,7 +1418,12 @@ fn gsea_rows(db: &MappedDatabase, results: &[gsea::GseaResult]) -> Result<Vec<Va
             "monte_carlo_se": row.monte_carlo_se, "log_monte_carlo_se": row.log_monte_carlo_se,
             "zero_exceedance_upper_bound": row.zero_exceedance_upper_bound,
             "levels": row.levels, "evaluations": row.evaluations, "reused_multilevel_estimate": row.reused_multilevel_estimate,
+            "multilevel_replicates_completed": row.multilevel_replicates_completed,
+            "multilevel_replicates_nonzero": row.multilevel_replicates_nonzero,
             "tied_adjacent_ranks": row.tied_adjacent_ranks, "zero_weight_fallback": row.zero_weight_fallback,
+            "inference_route": row.inference_route, "computation_outcome": row.computation_outcome,
+            "uncertainty_reliability": row.uncertainty_reliability,
+            "adjusted_probability_underflow": row.adjusted_probability_underflow(),
             "status": row.status.to_string()
         });
         value["leading_edge"] = json!(row.leading_edge_details.iter().map(|gene| json!({
@@ -1593,6 +1432,33 @@ fn gsea_rows(db: &MappedDatabase, results: &[gsea::GseaResult]) -> Result<Vec<Va
         rows.push(value);
     }
     Ok(rows)
+}
+
+fn gsea_diagnostics<'a>(rows: impl IntoIterator<Item = &'a gsea::GseaResult>) -> Value {
+    let mut routes = BTreeMap::new();
+    let mut outcomes = BTreeMap::new();
+    let mut uncertainty = BTreeMap::new();
+    let mut unresolved = 0;
+    let mut adjusted_underflow = 0;
+    for row in rows {
+        *routes.entry(row.inference_route).or_insert(0) += 1;
+        *outcomes.entry(row.computation_outcome).or_insert(0) += 1;
+        *uncertainty.entry(row.uncertainty_reliability).or_insert(0) += 1;
+        unresolved += usize::from(row.log_adjusted_p.is_none());
+        adjusted_underflow += usize::from(row.adjusted_probability_underflow());
+    }
+    json!({
+        "inference_routes": routes,
+        "computation_outcomes": outcomes,
+        "uncertainty_reliability": uncertainty,
+        "undefined_adjusted_terms": unresolved,
+        "adjusted_probability_underflow_terms": adjusted_underflow,
+    })
+}
+
+fn gsea_workers(rows: &[gsea::GseaResult], requested: usize) -> usize {
+    let sizes: BTreeSet<_> = rows.iter().map(|row| row.effective_size).collect();
+    sizes.len().min(requested)
 }
 
 fn compare_rankings(args: CompareArgs, method: gsea::GseaMethod) -> Result<()> {
@@ -1653,6 +1519,10 @@ fn compare_rankings(args: CompareArgs, method: gsea::GseaMethod) -> Result<()> {
     info["threads"] = json!(options.threads);
     info["analysis"] = json!({
         "method": format!("{method:?}"),
+        "requested_threads": options.threads,
+        "actual_threads_by_group": groups.iter().zip(&analyses)
+            .map(|(group, rows)| (&group.name, gsea_workers(rows, options.threads)))
+            .collect::<BTreeMap<_, _>>(),
         "adjustment": format!("{:?}", args.options.adjust),
         "adjustment_scope": if global { "global" } else { "per-group" },
         "testing_family": "projected eligible term and group pairs, retaining unresolved hypotheses",
@@ -1666,6 +1536,8 @@ fn compare_rankings(args: CompareArgs, method: gsea::GseaMethod) -> Result<()> {
         "fdr": args.options.fdr,
     });
     info["group_inputs"] = json!(sources);
+    let mut summary = gsea_diagnostics(analyses.iter().flatten());
+    summary["groups"] = json!(groups.len());
     if let Some(out) = args.out {
         checked_output(&out)?;
         write_json(&out.join("results.json"), &results)?;
@@ -1685,6 +1557,10 @@ fn compare_rankings(args: CompareArgs, method: gsea::GseaMethod) -> Result<()> {
                 "log_adjusted_p",
                 "significant",
                 "status",
+                "inference_route",
+                "computation_outcome",
+                "uncertainty_reliability",
+                "adjusted_probability_underflow",
             ])
             .map_err(|error| input::csv_error(&path, error))?;
         for (group, rows) in groups.iter().zip(&analyses) {
@@ -1704,14 +1580,18 @@ fn compare_rankings(args: CompareArgs, method: gsea::GseaMethod) -> Result<()> {
                         row.log_adjusted_p,
                         significant,
                         row.status.to_string(),
+                        row.inference_route,
+                        row.computation_outcome,
+                        row.uncertainty_reliability,
+                        row.adjusted_probability_underflow(),
                     ))
                     .map_err(|error| input::csv_error(&path, error))?;
             }
         }
         writer.flush()?;
-        write_json(&out.join("summary.json"), &json!({"groups": groups.len()}))
+        write_json(&out.join("summary.json"), &summary)
     } else {
-        print_json(&json!({"provenance": info, "groups": results}))
+        print_json(&json!({"provenance": info, "summary": summary, "groups": results}))
     }
 }
 
@@ -1788,11 +1668,14 @@ fn run_gsea(args: GseaArgs, forced: Option<GseaMethod>) -> Result<()> {
     info["threads"] = json!(options.threads);
     info["analysis"] = json!({
         "method": format!("{:?}", method), "null": "competitive uniform size-matched gene sets",
+        "requested_threads": options.threads,
+        "actual_threads": gsea_workers(&results, options.threads),
         "score_type": format!("{:?}", options.score_type), "seed": options.seed,
         "weight": options.weight,
         "inference_score_order": if options.weight == 0.0 { "integer-scaled running-sum order" } else { "weighted ES rounded to 2^-42" }, "permutations": options.permutations, "fdr": args.fdr,
         "rng": "SplitMix64 with rejection for bounded draws",
         "estimated_workspace_limit_mib": args.memory_limit,
+        "estimated_workspace_excludes": ["database", "ranking", "retained results"],
         "multilevel": if method == gsea::GseaMethod::Multilevel { Some(json!({
             "particles": options.multilevel.particles,
             "max_levels": options.multilevel.max_levels,
@@ -1805,60 +1688,73 @@ fn run_gsea(args: GseaArgs, forced: Option<GseaMethod>) -> Result<()> {
         "testing_family": "all projected sets within size bounds and smaller than the ranked universe; unresolved hypotheses retain family position at p=1",
 
     });
-    if let Some(out) = &args.analysis.out {
-        let significant: Vec<_> = rows
+    let mut summary = gsea_diagnostics(&results);
+    summary["tested_terms"] = json!(results.len());
+    summary["ranking_size"] = json!(ranking.len());
+    summary["significant_terms"] = json!(
+        results
             .iter()
-            .zip(&results)
-            .filter(|(_, result)| {
-                args.fdr > 0.0 && result.log_adjusted_p.is_some_and(|p| p <= args.fdr.ln())
-            })
-            .map(|(row, _)| row)
-            .collect();
+            .filter(|row| args.fdr > 0.0 && row.log_adjusted_p.is_some_and(|p| p <= args.fdr.ln()))
+            .count()
+    );
+    if let Some(out) = &args.analysis.out {
         checked_output(out)?;
-        write_json(&out.join("results.json"), &rows)?;
-        write_json(&out.join("significant_pathways.json"), &significant)?;
-        write_gsea_table(&out.join("results.tsv"), &rows)?;
-        let mut writer = csv::WriterBuilder::new()
-            .delimiter(b'\t')
-            .from_writer(file_writer(&out.join("leading_edge.tsv"))?);
-        let error = |e| input::csv_error(Path::new("leading_edge.tsv"), e);
-        writer
-            .write_record([
-                "collection",
-                "term_id",
-                "gene_id",
-                "rank",
-                "score",
-                "contribution",
-            ])
-            .map_err(error)?;
-        for row in &results {
-            for g in &row.leading_edge_details {
-                writer
-                    .serialize((
-                        &row.collection,
-                        &row.id,
-                        db.gene(g.id),
-                        g.rank,
-                        g.score,
-                        g.contribution,
-                    ))
-                    .map_err(error)?;
-            }
-        }
-        writer.flush()?;
+        write_ranked_evidence(out, &db, &results, &rows, args.fdr)?;
         write_universe(out, &db, &universe)?;
         write_provenance(out, "gsea", &info)?;
-        write_json(
-            &out.join("summary.json"),
-            &json!({
-                "tested_terms": rows.len(), "significant_terms": significant.len(), "ranking_size": ranking.len(),
-                "undefined_adjusted_terms": results.iter().filter(|row| row.adjusted_p.is_none()).count(),
-            }),
-        )
+
+        write_json(&out.join("summary.json"), &summary)
     } else {
-        print_json(&json!({"provenance": info, "results": rows}))
+        print_json(&json!({"provenance": info, "summary": summary, "results": rows}))
     }
+}
+
+fn write_ranked_evidence(
+    out: &Path,
+    db: &MappedDatabase,
+    results: &[gsea::GseaResult],
+    rows: &[Value],
+    fdr: f64,
+) -> Result<()> {
+    let significant: Vec<_> = rows
+        .iter()
+        .zip(results)
+        .filter(|(_, result)| fdr > 0.0 && result.log_adjusted_p.is_some_and(|p| p <= fdr.ln()))
+        .map(|(row, _)| row)
+        .collect();
+    write_json(&out.join("results.json"), &rows)?;
+    write_json(&out.join("significant_pathways.json"), &significant)?;
+    write_gsea_table(&out.join("results.tsv"), rows)?;
+    let mut writer = csv::WriterBuilder::new()
+        .delimiter(b'\t')
+        .from_writer(file_writer(&out.join("leading_edge.tsv"))?);
+    let error = |e| input::csv_error(Path::new("leading_edge.tsv"), e);
+    writer
+        .write_record([
+            "collection",
+            "term_id",
+            "gene_id",
+            "rank",
+            "score",
+            "contribution",
+        ])
+        .map_err(error)?;
+    for row in results {
+        for g in &row.leading_edge_details {
+            writer
+                .serialize((
+                    &row.collection,
+                    &row.id,
+                    db.gene(g.id),
+                    g.rank,
+                    g.score,
+                    g.contribution,
+                ))
+                .map_err(error)?;
+        }
+    }
+    writer.flush()?;
+    interpretation::write_gsea_report(file_writer(&out.join("report.html"))?, db, results)
 }
 
 fn write_gsea_table(path: &Path, rows: &[Value]) -> Result<()> {
@@ -1884,6 +1780,15 @@ fn write_gsea_table(path: &Path, rows: &[Value]) -> Result<()> {
         "zero_exceedance_upper_bound",
         "levels",
         "evaluations",
+        "multilevel_replicates_completed",
+        "multilevel_replicates_nonzero",
+        "reused_multilevel_estimate",
+        "tied_adjacent_ranks",
+        "zero_weight_fallback",
+        "inference_route",
+        "computation_outcome",
+        "uncertainty_reliability",
+        "adjusted_probability_underflow",
         "status",
     ];
     let mut writer = csv::WriterBuilder::new()
@@ -2018,14 +1923,8 @@ pub fn run(cli: Cli) -> Result<()> {
             options,
             genes,
         } => checked_ora(&analysis, &options, &genes),
-        Command::Run {
-            analysis,
-            options,
-            markers,
-            marker_summary,
-            direction,
-            ..
-        } => run_markers(analysis, options, markers, marker_summary, direction),
+        Command::ValidateBundle(source) => bundle_cli::validate(source),
+        Command::Run(args) => bundle_cli::run(*args),
         Command::Compare(args) => match args.method {
             CompareMethod::Ora => {
                 if args.seed.is_some() || args.permutations.is_some() || args.weight.is_some() {

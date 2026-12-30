@@ -1,0 +1,1828 @@
+{
+  "resources": {
+    "archive_sha256": "847d6ebd9a1ec9a768f2be7e40ca42cbfe75ebeb6d76a4c24167041699dc28b5",
+    "signatures_sha256": "9049f0a462d5d28b9ccd8a1e1e1e49971f5c776ef57accae7018ab5ddd7bbe3d",
+    "license_sha256": "8a162442087281e9d2711ea65bdf2d467eb8cc4141b125a231410ca2099221e1",
+    "license": "MIT",
+    "taxonomy_id": 9606,
+    "catalog_genes": 32738,
+    "signatures": 9,
+    "annotated": 19,
+    "unknown_or_ambiguous_symbols": [],
+    "catalog_sha256": "55c907ff639b4d0115911b37b9e96020e3d955ef471e367acd26b25e20bfdd6c",
+    "gmt_sha256": "3071e36bc84f7d23ad001306d5f950c8785f212277ca095e33d0c1ce8f95c77d"
+  },
+  "stages": [
+    {
+      "stage": "database",
+      "command": [
+        "$ENRICH",
+        "db",
+        "build",
+        "--species",
+        "Homo sapiens",
+        "--taxonomy-id",
+        "9606",
+        "--id-type",
+        "ensembl",
+        "--genes",
+        "$PBMC/genes.tsv",
+        "--gmt",
+        "$PBMC/human.gmt",
+        "--resource-release",
+        "kira-scg-42dca09-positive",
+        "--resource-license",
+        "MIT",
+        "--output",
+        "$PBMC/human.kenrich"
+      ],
+      "exit": 0,
+      "seconds": 0.03465095900173765,
+      "peak_rss_bytes": 7700480,
+      "work_bytes_after": 30158738
+    },
+    {
+      "stage": "analyze",
+      "command": [
+        "$SCG",
+        "analyze",
+        "--input",
+        "$PBMC/filtered_gene_bc_matrices/hg19",
+        "--out",
+        "$PBMC/scg",
+        "--coerce-integral-counts",
+        "--threads",
+        "4",
+        "--seed",
+        "42",
+        "--dims",
+        "1:10",
+        "--signatures",
+        "$SIGNATURES",
+        "--no-h5ad",
+        "--export-enrichment",
+        "--taxonomy-id",
+        "9606",
+        "--gene-id-namespace",
+        "ensembl"
+      ],
+      "exit": 0,
+      "seconds": 5.716473000000406,
+      "peak_rss_bytes": 150552576,
+      "work_bytes_after": 80588014
+    },
+    {
+      "stage": "validate",
+      "command": [
+        "$ENRICH",
+        "validate-bundle",
+        "--bundle",
+        "$PBMC/scg/enrichment",
+        "--db",
+        "$PBMC/human.kenrich",
+        "--strict-universe"
+      ],
+      "exit": 0,
+      "seconds": 0.2882143749957322,
+      "peak_rss_bytes": 9125888,
+      "work_bytes_after": 80631990
+    },
+    {
+      "stage": "combined",
+      "command": [
+        "$ENRICH",
+        "run",
+        "--bundle",
+        "$PBMC/scg/enrichment",
+        "--db",
+        "$PBMC/human.kenrich",
+        "--strict-universe",
+        "--out",
+        "$PBMC/combined",
+        "--method",
+        "both",
+        "--direction",
+        "up",
+        "--max-marker-padj",
+        "0.05",
+        "--min-abs-log2fc",
+        "0.25",
+        "--exclude-undefined",
+        "--min-size",
+        "1",
+        "--max-size",
+        "500",
+        "--threads",
+        "4",
+        "--permutations",
+        "1000",
+        "--seed",
+        "42",
+        "--fdr",
+        "0.05",
+        "--adjust",
+        "bh"
+      ],
+      "exit": 0,
+      "seconds": 0.3516806249972433,
+      "peak_rss_bytes": 10371072,
+      "work_bytes_after": 85215203
+    },
+    {
+      "stage": "repeat",
+      "command": [
+        "$ENRICH",
+        "run",
+        "--bundle",
+        "$PBMC/scg/enrichment",
+        "--db",
+        "$PBMC/human.kenrich",
+        "--strict-universe",
+        "--out",
+        "$PBMC/repeat",
+        "--method",
+        "both",
+        "--direction",
+        "up",
+        "--max-marker-padj",
+        "0.05",
+        "--min-abs-log2fc",
+        "0.25",
+        "--exclude-undefined",
+        "--min-size",
+        "1",
+        "--max-size",
+        "500",
+        "--threads",
+        "1",
+        "--permutations",
+        "1000",
+        "--seed",
+        "42",
+        "--fdr",
+        "0.05",
+        "--adjust",
+        "bh"
+      ],
+      "exit": 0,
+      "seconds": 0.3466630409966456,
+      "peak_rss_bytes": 10747904,
+      "work_bytes_after": 89804325
+    },
+    {
+      "stage": "ref-c000001",
+      "command": [
+        "python3",
+        "-B",
+        "validation/references/run.py",
+        "--binary",
+        "$ENRICH",
+        "--work",
+        "$PBMC/ref-c000001",
+        "--strict",
+        "--db",
+        "$PBMC/human.kenrich",
+        "--gmt",
+        "$PBMC/human.gmt",
+        "--ranking",
+        "$PBMC/scg/enrichment/contrasts/c000001/ranked_genes.tsv",
+        "--min-size",
+        "1",
+        "--max-size",
+        "500",
+        "--permutations",
+        "1000",
+        "--foreground",
+        "$PBMC/combined/contrasts/c000001/ora/up/foreground.tsv",
+        "--universe",
+        "$PBMC/combined/contrasts/c000001/ora/up/effective_universe.tsv"
+      ],
+      "exit": 1,
+      "seconds": 7.182498791000398,
+      "peak_rss_bytes": 613744640,
+      "work_bytes_after": 92460967
+    },
+    {
+      "stage": "ref-c000002",
+      "command": [
+        "python3",
+        "-B",
+        "validation/references/run.py",
+        "--binary",
+        "$ENRICH",
+        "--work",
+        "$PBMC/ref-c000002",
+        "--strict",
+        "--db",
+        "$PBMC/human.kenrich",
+        "--gmt",
+        "$PBMC/human.gmt",
+        "--ranking",
+        "$PBMC/scg/enrichment/contrasts/c000002/ranked_genes.tsv",
+        "--min-size",
+        "1",
+        "--max-size",
+        "500",
+        "--permutations",
+        "1000",
+        "--foreground",
+        "$PBMC/combined/contrasts/c000002/ora/up/foreground.tsv",
+        "--universe",
+        "$PBMC/combined/contrasts/c000002/ora/up/effective_universe.tsv"
+      ],
+      "exit": 1,
+      "seconds": 7.058429709002667,
+      "peak_rss_bytes": 610320384,
+      "work_bytes_after": 95107052
+    },
+    {
+      "stage": "ref-c000003",
+      "command": [
+        "python3",
+        "-B",
+        "validation/references/run.py",
+        "--binary",
+        "$ENRICH",
+        "--work",
+        "$PBMC/ref-c000003",
+        "--strict",
+        "--db",
+        "$PBMC/human.kenrich",
+        "--gmt",
+        "$PBMC/human.gmt",
+        "--ranking",
+        "$PBMC/scg/enrichment/contrasts/c000003/ranked_genes.tsv",
+        "--min-size",
+        "1",
+        "--max-size",
+        "500",
+        "--permutations",
+        "1000",
+        "--foreground",
+        "$PBMC/combined/contrasts/c000003/ora/up/foreground.tsv",
+        "--universe",
+        "$PBMC/combined/contrasts/c000003/ora/up/effective_universe.tsv"
+      ],
+      "exit": 0,
+      "seconds": 6.289974125000299,
+      "peak_rss_bytes": 688930816,
+      "work_bytes_after": 97781295
+    },
+    {
+      "stage": "ref-c000004",
+      "command": [
+        "python3",
+        "-B",
+        "validation/references/run.py",
+        "--binary",
+        "$ENRICH",
+        "--work",
+        "$PBMC/ref-c000004",
+        "--strict",
+        "--db",
+        "$PBMC/human.kenrich",
+        "--gmt",
+        "$PBMC/human.gmt",
+        "--ranking",
+        "$PBMC/scg/enrichment/contrasts/c000004/ranked_genes.tsv",
+        "--min-size",
+        "1",
+        "--max-size",
+        "500",
+        "--permutations",
+        "1000",
+        "--foreground",
+        "$PBMC/combined/contrasts/c000004/ora/up/foreground.tsv",
+        "--universe",
+        "$PBMC/combined/contrasts/c000004/ora/up/effective_universe.tsv"
+      ],
+      "exit": 0,
+      "seconds": 4.742236708996643,
+      "peak_rss_bytes": 692469760,
+      "work_bytes_after": 100452544
+    },
+    {
+      "stage": "ref-c000005",
+      "command": [
+        "python3",
+        "-B",
+        "validation/references/run.py",
+        "--binary",
+        "$ENRICH",
+        "--work",
+        "$PBMC/ref-c000005",
+        "--strict",
+        "--db",
+        "$PBMC/human.kenrich",
+        "--gmt",
+        "$PBMC/human.gmt",
+        "--ranking",
+        "$PBMC/scg/enrichment/contrasts/c000005/ranked_genes.tsv",
+        "--min-size",
+        "1",
+        "--max-size",
+        "500",
+        "--permutations",
+        "1000",
+        "--foreground",
+        "$PBMC/combined/contrasts/c000005/ora/up/foreground.tsv",
+        "--universe",
+        "$PBMC/combined/contrasts/c000005/ora/up/effective_universe.tsv"
+      ],
+      "exit": 0,
+      "seconds": 4.695512917001906,
+      "peak_rss_bytes": 682196992,
+      "work_bytes_after": 103098865
+    },
+    {
+      "stage": "ref-c000006",
+      "command": [
+        "python3",
+        "-B",
+        "validation/references/run.py",
+        "--binary",
+        "$ENRICH",
+        "--work",
+        "$PBMC/ref-c000006",
+        "--strict",
+        "--db",
+        "$PBMC/human.kenrich",
+        "--gmt",
+        "$PBMC/human.gmt",
+        "--ranking",
+        "$PBMC/scg/enrichment/contrasts/c000006/ranked_genes.tsv",
+        "--min-size",
+        "1",
+        "--max-size",
+        "500",
+        "--permutations",
+        "1000",
+        "--foreground",
+        "$PBMC/combined/contrasts/c000006/ora/up/foreground.tsv",
+        "--universe",
+        "$PBMC/combined/contrasts/c000006/ora/up/effective_universe.tsv"
+      ],
+      "exit": 0,
+      "seconds": 5.2558875409959,
+      "peak_rss_bytes": 613498880,
+      "work_bytes_after": 105743770
+    },
+    {
+      "stage": "ref-c000007",
+      "command": [
+        "python3",
+        "-B",
+        "validation/references/run.py",
+        "--binary",
+        "$ENRICH",
+        "--work",
+        "$PBMC/ref-c000007",
+        "--strict",
+        "--db",
+        "$PBMC/human.kenrich",
+        "--gmt",
+        "$PBMC/human.gmt",
+        "--ranking",
+        "$PBMC/scg/enrichment/contrasts/c000007/ranked_genes.tsv",
+        "--min-size",
+        "1",
+        "--max-size",
+        "500",
+        "--permutations",
+        "1000",
+        "--foreground",
+        "$PBMC/combined/contrasts/c000007/ora/up/foreground.tsv",
+        "--universe",
+        "$PBMC/combined/contrasts/c000007/ora/up/effective_universe.tsv"
+      ],
+      "exit": 0,
+      "seconds": 6.0768932919963845,
+      "peak_rss_bytes": 599605248,
+      "work_bytes_after": 108387617
+    },
+    {
+      "stage": "ref-c000008",
+      "command": [
+        "python3",
+        "-B",
+        "validation/references/run.py",
+        "--binary",
+        "$ENRICH",
+        "--work",
+        "$PBMC/ref-c000008",
+        "--strict",
+        "--db",
+        "$PBMC/human.kenrich",
+        "--gmt",
+        "$PBMC/human.gmt",
+        "--ranking",
+        "$PBMC/scg/enrichment/contrasts/c000008/ranked_genes.tsv",
+        "--min-size",
+        "1",
+        "--max-size",
+        "500",
+        "--permutations",
+        "1000",
+        "--foreground",
+        "$PBMC/combined/contrasts/c000008/ora/up/foreground.tsv",
+        "--universe",
+        "$PBMC/combined/contrasts/c000008/ora/up/effective_universe.tsv"
+      ],
+      "exit": 0,
+      "seconds": 5.006199541996466,
+      "peak_rss_bytes": 692191232,
+      "work_bytes_after": 111037158
+    },
+    {
+      "stage": "ref-c000009",
+      "command": [
+        "python3",
+        "-B",
+        "validation/references/run.py",
+        "--binary",
+        "$ENRICH",
+        "--work",
+        "$PBMC/ref-c000009",
+        "--strict",
+        "--db",
+        "$PBMC/human.kenrich",
+        "--gmt",
+        "$PBMC/human.gmt",
+        "--ranking",
+        "$PBMC/scg/enrichment/contrasts/c000009/ranked_genes.tsv",
+        "--min-size",
+        "1",
+        "--max-size",
+        "500",
+        "--permutations",
+        "1000",
+        "--foreground",
+        "$PBMC/combined/contrasts/c000009/ora/up/foreground.tsv",
+        "--universe",
+        "$PBMC/combined/contrasts/c000009/ora/up/effective_universe.tsv"
+      ],
+      "exit": 0,
+      "seconds": 4.352149375001318,
+      "peak_rss_bytes": 670351360,
+      "work_bytes_after": 113687519
+    }
+  ],
+  "seed": 42,
+  "versions": {
+    "kira-scg": "kira-scg 0.6.1",
+    "kira-enrichment": "kira-enrichment 0.2.0"
+  },
+  "comparisons": [
+    {
+      "contrast": "c000001",
+      "direction": "up",
+      "exclusions": {
+        "above_max_marker_padj": 13282,
+        "direction": 79
+      },
+      "foreground_size": 352,
+      "significant_terms": 1,
+      "status": "ok",
+      "tested_terms": 9,
+      "universe_size": 13713,
+      "unresolved_terms": 0
+    },
+    {
+      "contrast": "c000001",
+      "direction": "signed",
+      "significant_terms": 2,
+      "status": "ok",
+      "tested_terms": 9,
+      "universe_size": 13713,
+      "unresolved_terms": 0
+    },
+    {
+      "contrast": "c000002",
+      "direction": "up",
+      "exclusions": {
+        "above_max_marker_padj": 13361,
+        "below_min_abs_log2fc": 6,
+        "direction": 183
+      },
+      "foreground_size": 163,
+      "significant_terms": 2,
+      "status": "ok",
+      "tested_terms": 9,
+      "universe_size": 13713,
+      "unresolved_terms": 0
+    },
+    {
+      "contrast": "c000002",
+      "direction": "signed",
+      "significant_terms": 5,
+      "status": "ok",
+      "tested_terms": 9,
+      "universe_size": 13713,
+      "unresolved_terms": 0
+    },
+    {
+      "contrast": "c000003",
+      "direction": "up",
+      "exclusions": {
+        "above_max_marker_padj": 12447,
+        "below_min_abs_log2fc": 11,
+        "direction": 137
+      },
+      "foreground_size": 1118,
+      "significant_terms": 0,
+      "status": "no_significant_terms",
+      "tested_terms": 9,
+      "universe_size": 13713,
+      "unresolved_terms": 0
+    },
+    {
+      "contrast": "c000003",
+      "direction": "signed",
+      "significant_terms": 5,
+      "status": "ok",
+      "tested_terms": 9,
+      "universe_size": 13713,
+      "unresolved_terms": 0
+    },
+    {
+      "contrast": "c000004",
+      "direction": "up",
+      "exclusions": {
+        "above_max_marker_padj": 12283,
+        "below_min_abs_log2fc": 11,
+        "direction": 516
+      },
+      "foreground_size": 903,
+      "significant_terms": 1,
+      "status": "ok",
+      "tested_terms": 9,
+      "universe_size": 13713,
+      "unresolved_terms": 0
+    },
+    {
+      "contrast": "c000004",
+      "direction": "signed",
+      "significant_terms": 6,
+      "status": "ok",
+      "tested_terms": 9,
+      "universe_size": 13713,
+      "unresolved_terms": 0
+    },
+    {
+      "contrast": "c000005",
+      "direction": "up",
+      "exclusions": {
+        "above_max_marker_padj": 13035,
+        "below_min_abs_log2fc": 1,
+        "direction": 10
+      },
+      "foreground_size": 667,
+      "significant_terms": 1,
+      "status": "ok",
+      "tested_terms": 9,
+      "universe_size": 13713,
+      "unresolved_terms": 0
+    },
+    {
+      "contrast": "c000005",
+      "direction": "signed",
+      "significant_terms": 3,
+      "status": "ok",
+      "tested_terms": 9,
+      "universe_size": 13713,
+      "unresolved_terms": 0
+    },
+    {
+      "contrast": "c000006",
+      "direction": "up",
+      "exclusions": {
+        "above_max_marker_padj": 13114,
+        "below_min_abs_log2fc": 1,
+        "direction": 166
+      },
+      "foreground_size": 432,
+      "significant_terms": 1,
+      "status": "ok",
+      "tested_terms": 9,
+      "universe_size": 13713,
+      "unresolved_terms": 0
+    },
+    {
+      "contrast": "c000006",
+      "direction": "signed",
+      "significant_terms": 5,
+      "status": "ok",
+      "tested_terms": 9,
+      "universe_size": 13713,
+      "unresolved_terms": 0
+    },
+    {
+      "contrast": "c000007",
+      "direction": "up",
+      "exclusions": {
+        "above_max_marker_padj": 12928,
+        "below_min_abs_log2fc": 15,
+        "direction": 428
+      },
+      "foreground_size": 342,
+      "significant_terms": 1,
+      "status": "ok",
+      "tested_terms": 9,
+      "universe_size": 13713,
+      "unresolved_terms": 0
+    },
+    {
+      "contrast": "c000007",
+      "direction": "signed",
+      "significant_terms": 7,
+      "status": "ok",
+      "tested_terms": 9,
+      "universe_size": 13713,
+      "unresolved_terms": 0
+    },
+    {
+      "contrast": "c000008",
+      "direction": "up",
+      "exclusions": {
+        "above_max_marker_padj": 13081,
+        "below_min_abs_log2fc": 52,
+        "direction": 227
+      },
+      "foreground_size": 353,
+      "significant_terms": 1,
+      "status": "ok",
+      "tested_terms": 9,
+      "universe_size": 13713,
+      "unresolved_terms": 0
+    },
+    {
+      "contrast": "c000008",
+      "direction": "signed",
+      "significant_terms": 6,
+      "status": "ok",
+      "tested_terms": 9,
+      "universe_size": 13713,
+      "unresolved_terms": 0
+    },
+    {
+      "contrast": "c000009",
+      "direction": "up",
+      "exclusions": {
+        "above_max_marker_padj": 12731,
+        "below_min_abs_log2fc": 16,
+        "direction": 734
+      },
+      "foreground_size": 232,
+      "significant_terms": 2,
+      "status": "ok",
+      "tested_terms": 9,
+      "universe_size": 13713,
+      "unresolved_terms": 0
+    },
+    {
+      "contrast": "c000009",
+      "direction": "signed",
+      "significant_terms": 7,
+      "status": "ok",
+      "tested_terms": 9,
+      "universe_size": 13713,
+      "unresolved_terms": 0
+    }
+  ],
+  "references": {
+    "c000001": {
+      "pass": 25,
+      "fail": 1,
+      "non-comparable": 2,
+      "unavailable": 0
+    },
+    "c000002": {
+      "pass": 25,
+      "fail": 1,
+      "non-comparable": 2,
+      "unavailable": 0
+    },
+    "c000003": {
+      "pass": 26,
+      "fail": 0,
+      "non-comparable": 2,
+      "unavailable": 0
+    },
+    "c000004": {
+      "pass": 26,
+      "fail": 0,
+      "non-comparable": 2,
+      "unavailable": 0
+    },
+    "c000005": {
+      "pass": 26,
+      "fail": 0,
+      "non-comparable": 2,
+      "unavailable": 0
+    },
+    "c000006": {
+      "pass": 26,
+      "fail": 0,
+      "non-comparable": 2,
+      "unavailable": 0
+    },
+    "c000007": {
+      "pass": 26,
+      "fail": 0,
+      "non-comparable": 2,
+      "unavailable": 0
+    },
+    "c000008": {
+      "pass": 26,
+      "fail": 0,
+      "non-comparable": 2,
+      "unavailable": 0
+    },
+    "c000009": {
+      "pass": 26,
+      "fail": 0,
+      "non-comparable": 2,
+      "unavailable": 0
+    }
+  },
+  "binary_sha256": {
+    "kira-enrichment": "b73dbd21d16f0a0f7d521a5bb14a8575c6fb264c81b7994826740506ecc40f97",
+    "kira-scg": "42b1ae71228f83a100bc12d6cad2baada65d743a14f852a9a545e72e0dadb633"
+  },
+  "coverage": [
+    {
+      "contrast": "c000001",
+      "counts": {
+        "adjustment_denominator": 13714,
+        "attempted_tests": 13714,
+        "gsea_eligible": 13713,
+        "ora_eligible": 13713,
+        "selected_for_display": 20,
+        "valid_tests": 13713
+      },
+      "mapping": {
+        "mapped": 13713,
+        "unmapped": 0,
+        "ambiguous": 0,
+        "duplicate_mappings": 0,
+        "unannotated": 13694
+      },
+      "exclusions": {
+        "gsea": {
+          "zero_variance": 1
+        },
+        "ora": {
+          "zero_variance": 1
+        }
+      },
+      "ties": 8706
+    },
+    {
+      "contrast": "c000002",
+      "counts": {
+        "adjustment_denominator": 13714,
+        "attempted_tests": 13714,
+        "gsea_eligible": 13713,
+        "ora_eligible": 13713,
+        "selected_for_display": 20,
+        "valid_tests": 13713
+      },
+      "mapping": {
+        "mapped": 13713,
+        "unmapped": 0,
+        "ambiguous": 0,
+        "duplicate_mappings": 0,
+        "unannotated": 13694
+      },
+      "exclusions": {
+        "gsea": {
+          "zero_variance": 1
+        },
+        "ora": {
+          "zero_variance": 1
+        }
+      },
+      "ties": 3923
+    },
+    {
+      "contrast": "c000003",
+      "counts": {
+        "adjustment_denominator": 13714,
+        "attempted_tests": 13714,
+        "gsea_eligible": 13713,
+        "ora_eligible": 13713,
+        "selected_for_display": 20,
+        "valid_tests": 13713
+      },
+      "mapping": {
+        "mapped": 13713,
+        "unmapped": 0,
+        "ambiguous": 0,
+        "duplicate_mappings": 0,
+        "unannotated": 13694
+      },
+      "exclusions": {
+        "gsea": {
+          "zero_variance": 1
+        },
+        "ora": {
+          "zero_variance": 1
+        }
+      },
+      "ties": 4298
+    },
+    {
+      "contrast": "c000004",
+      "counts": {
+        "adjustment_denominator": 13714,
+        "attempted_tests": 13714,
+        "gsea_eligible": 13713,
+        "ora_eligible": 13713,
+        "selected_for_display": 20,
+        "valid_tests": 13713
+      },
+      "mapping": {
+        "mapped": 13713,
+        "unmapped": 0,
+        "ambiguous": 0,
+        "duplicate_mappings": 0,
+        "unannotated": 13694
+      },
+      "exclusions": {
+        "gsea": {
+          "zero_variance": 1
+        },
+        "ora": {
+          "zero_variance": 1
+        }
+      },
+      "ties": 3320
+    },
+    {
+      "contrast": "c000005",
+      "counts": {
+        "adjustment_denominator": 13714,
+        "attempted_tests": 13714,
+        "gsea_eligible": 13713,
+        "ora_eligible": 13713,
+        "selected_for_display": 20,
+        "valid_tests": 13713
+      },
+      "mapping": {
+        "mapped": 13713,
+        "unmapped": 0,
+        "ambiguous": 0,
+        "duplicate_mappings": 0,
+        "unannotated": 13694
+      },
+      "exclusions": {
+        "gsea": {
+          "zero_variance": 1
+        },
+        "ora": {
+          "zero_variance": 1
+        }
+      },
+      "ties": 6268
+    },
+    {
+      "contrast": "c000006",
+      "counts": {
+        "adjustment_denominator": 13714,
+        "attempted_tests": 13714,
+        "gsea_eligible": 13713,
+        "ora_eligible": 13713,
+        "selected_for_display": 20,
+        "valid_tests": 13713
+      },
+      "mapping": {
+        "mapped": 13713,
+        "unmapped": 0,
+        "ambiguous": 0,
+        "duplicate_mappings": 0,
+        "unannotated": 13694
+      },
+      "exclusions": {
+        "gsea": {
+          "zero_variance": 1
+        },
+        "ora": {
+          "zero_variance": 1
+        }
+      },
+      "ties": 4578
+    },
+    {
+      "contrast": "c000007",
+      "counts": {
+        "adjustment_denominator": 13714,
+        "attempted_tests": 13714,
+        "gsea_eligible": 13713,
+        "ora_eligible": 13713,
+        "selected_for_display": 20,
+        "valid_tests": 13713
+      },
+      "mapping": {
+        "mapped": 13713,
+        "unmapped": 0,
+        "ambiguous": 0,
+        "duplicate_mappings": 0,
+        "unannotated": 13694
+      },
+      "exclusions": {
+        "gsea": {
+          "zero_variance": 1
+        },
+        "ora": {
+          "zero_variance": 1
+        }
+      },
+      "ties": 3738
+    },
+    {
+      "contrast": "c000008",
+      "counts": {
+        "adjustment_denominator": 13714,
+        "attempted_tests": 13714,
+        "gsea_eligible": 13713,
+        "ora_eligible": 13713,
+        "selected_for_display": 20,
+        "valid_tests": 13713
+      },
+      "mapping": {
+        "mapped": 13713,
+        "unmapped": 0,
+        "ambiguous": 0,
+        "duplicate_mappings": 0,
+        "unannotated": 13694
+      },
+      "exclusions": {
+        "gsea": {
+          "zero_variance": 1
+        },
+        "ora": {
+          "zero_variance": 1
+        }
+      },
+      "ties": 3266
+    },
+    {
+      "contrast": "c000009",
+      "counts": {
+        "adjustment_denominator": 13714,
+        "attempted_tests": 13714,
+        "gsea_eligible": 13713,
+        "ora_eligible": 13713,
+        "selected_for_display": 20,
+        "valid_tests": 13713
+      },
+      "mapping": {
+        "mapped": 13713,
+        "unmapped": 0,
+        "ambiguous": 0,
+        "duplicate_mappings": 0,
+        "unannotated": 13694
+      },
+      "exclusions": {
+        "gsea": {
+          "zero_variance": 1
+        },
+        "ora": {
+          "zero_variance": 1
+        }
+      },
+      "ties": 3156
+    }
+  ],
+  "repeat_identical": true,
+  "example": {
+    "contrast": "c000001",
+    "term": {
+      "adjusted_p": 0.00591369618264606,
+      "background_ratio": 0.0001458470064901918,
+      "collection": "custom",
+      "effective_size": 2,
+      "expected_overlap": 0.05133814628454751,
+      "family_size": 9,
+      "fold_enrichment": 38.95738636363636,
+      "foreground": 352,
+      "gene_ratio": 0.005681818181818182,
+      "genes": [
+        "ENSG00000163736",
+        "ENSG00000163737"
+      ],
+      "id": "Platelets",
+      "log_adjusted_p": -5.130484231437233,
+      "log_p": -7.327708808773452,
+      "name": "Platelets",
+      "odds_ratio": null,
+      "odds_ratio_infinite": true,
+      "original_size": 2,
+      "overlap": 2,
+      "p_value": 0.0006570773536273402,
+      "population": 13713,
+      "rich_factor": 1.0
+    },
+    "family": [
+      "B_cells",
+      "CD14-positive_monocytes",
+      "CD8_T_cells",
+      "Dendritic_cells",
+      "FCGR3A-positive_monocytes",
+      "Memory_CD4_T_cells",
+      "NK_cells",
+      "Naive_CD4_T_cells",
+      "Platelets"
+    ]
+  },
+  "comparators": {
+    "c000001": {
+      "clusterProfiler_enricher": {
+        "status": "non-comparable"
+      },
+      "topGO_classic_Fisher_matched_ontology": {
+        "status": "non-comparable",
+        "reason": "no GO annotations supplied"
+      },
+      "fgsea_simple": {
+        "status": "pass",
+        "compared": 21,
+        "unresolved": 0,
+        "significant_matches": 21,
+        "p_rank_correlations": {
+          "31": 0.9642857142857143,
+          "73": 0.9642857142857143,
+          "149": 0.9642857142857143
+        },
+        "total": 27,
+        "worst_es": {
+          "actual": -0.8803150754868354,
+          "expected": -0.880315075486835,
+          "absolute_error": 4.440892098500626e-16,
+          "relative_error": 5.044662101287664e-16,
+          "pass": true,
+          "term": "NK_cells",
+          "seed": 31
+        },
+        "worst_nes": {
+          "actual": -1.5077355955760356,
+          "expected": -1.53813833737613,
+          "absolute_error": 0.03040274180009428,
+          "relative_error": 0.01976593461154965,
+          "pass": true,
+          "term": "Memory_CD4_T_cells",
+          "seed": 31
+        },
+        "worst_p": {
+          "actual": 0.43392857142857144,
+          "expected": 0.390199637023593,
+          "absolute_error": 0.04372893440497844,
+          "relative_error": 0.1120681063122937,
+          "pass": true,
+          "term": "CD14-positive_monocytes",
+          "seed": 31
+        }
+      },
+      "fgsea_multilevel": {
+        "status": "fail",
+        "compared": 21,
+        "unresolved": 0,
+        "significant_matches": 19,
+        "p_rank_correlations": {
+          "104760": 1.0,
+          "104802": 1.0,
+          "104878": 1.0
+        },
+        "total": 27,
+        "worst_es": {
+          "actual": -0.8803150754868354,
+          "expected": -0.880315075486835,
+          "absolute_error": 4.440892098500626e-16,
+          "relative_error": 5.044662101287664e-16,
+          "pass": true,
+          "term": "NK_cells",
+          "seed": 104760
+        },
+        "worst_nes": {
+          "actual": -1.5007416286369826,
+          "expected": -1.46695380700842,
+          "absolute_error": 0.03378782162856253,
+          "relative_error": 0.02303264183721403,
+          "pass": true,
+          "term": "Naive_CD4_T_cells",
+          "seed": 104760
+        },
+        "worst_p": {
+          "actual": 0.43392857142857144,
+          "expected": 0.391003460207612,
+          "absolute_error": 0.04292511122095943,
+          "relative_error": 0.10978192161820612,
+          "pass": true,
+          "term": "CD14-positive_monocytes",
+          "seed": 104878
+        }
+      }
+    },
+    "c000002": {
+      "clusterProfiler_enricher": {
+        "status": "non-comparable"
+      },
+      "topGO_classic_Fisher_matched_ontology": {
+        "status": "non-comparable",
+        "reason": "no GO annotations supplied"
+      },
+      "fgsea_simple": {
+        "status": "pass",
+        "compared": 18,
+        "unresolved": 0,
+        "significant_matches": 18,
+        "p_rank_correlations": {
+          "31": 1.0,
+          "73": 0.9411764705882353,
+          "149": 0.9411764705882353
+        },
+        "total": 27,
+        "worst_es": {
+          "actual": -0.6722339727226314,
+          "expected": -0.672233972722631,
+          "absolute_error": 4.440892098500626e-16,
+          "relative_error": 6.606170289957918e-16,
+          "pass": true,
+          "term": "Platelets",
+          "seed": 31
+        },
+        "worst_nes": {
+          "actual": 1.7457133888799294,
+          "expected": 1.79645959530758,
+          "absolute_error": 0.050746206427650487,
+          "relative_error": 0.028247897453525527,
+          "pass": true,
+          "term": "CD8_T_cells",
+          "seed": 73
+        },
+        "worst_p": {
+          "actual": 0.4643478260869565,
+          "expected": 0.431297709923664,
+          "absolute_error": 0.03305011616329251,
+          "relative_error": 0.07662947287418265,
+          "pass": true,
+          "term": "Platelets",
+          "seed": 31
+        }
+      },
+      "fgsea_multilevel": {
+        "status": "fail",
+        "compared": 18,
+        "unresolved": 0,
+        "significant_matches": 18,
+        "p_rank_correlations": {
+          "104760": 0.9428571428571428,
+          "104802": 0.9428571428571428,
+          "104878": 0.9428571428571428
+        },
+        "total": 27,
+        "worst_es": {
+          "actual": -0.6722339727226314,
+          "expected": -0.672233972722631,
+          "absolute_error": 4.440892098500626e-16,
+          "relative_error": 6.606170289957918e-16,
+          "pass": true,
+          "term": "Platelets",
+          "seed": 104760
+        },
+        "worst_nes": {
+          "actual": 1.7457133888799294,
+          "expected": 1.71879591333594,
+          "absolute_error": 0.026917475543989378,
+          "relative_error": 0.015660658333627498,
+          "pass": true,
+          "term": "CD8_T_cells",
+          "seed": 104760
+        },
+        "worst_p": {
+          "actual": 0.4643478260869565,
+          "expected": 0.425266903914591,
+          "absolute_error": 0.03908092217236553,
+          "relative_error": 0.09189739858104358,
+          "pass": true,
+          "term": "Platelets",
+          "seed": 104878
+        }
+      }
+    },
+    "c000003": {
+      "clusterProfiler_enricher": {
+        "status": "non-comparable"
+      },
+      "topGO_classic_Fisher_matched_ontology": {
+        "status": "non-comparable",
+        "reason": "no GO annotations supplied"
+      },
+      "fgsea_simple": {
+        "status": "pass",
+        "compared": 18,
+        "unresolved": 0,
+        "significant_matches": 18,
+        "p_rank_correlations": {
+          "31": 0.8235294117647058,
+          "73": 0.8235294117647058,
+          "149": 1.0
+        },
+        "total": 27,
+        "worst_es": {
+          "actual": -0.9818393990226825,
+          "expected": -0.981839399022682,
+          "absolute_error": 4.440892098500626e-16,
+          "relative_error": 4.523033097796918e-16,
+          "pass": true,
+          "term": "B_cells",
+          "seed": 31
+        },
+        "worst_nes": {
+          "actual": -1.885415277124196,
+          "expected": -1.77854588391291,
+          "absolute_error": 0.10686939321128608,
+          "relative_error": 0.06008807204690545,
+          "pass": true,
+          "term": "Naive_CD4_T_cells",
+          "seed": 73
+        },
+        "worst_p": {
+          "actual": 0.3305227655986509,
+          "expected": 0.277777777777778,
+          "absolute_error": 0.05274498782087289,
+          "relative_error": 0.18988195615514225,
+          "pass": true,
+          "term": "Platelets",
+          "seed": 73
+        }
+      },
+      "fgsea_multilevel": {
+        "status": "pass",
+        "compared": 15,
+        "unresolved": 3,
+        "significant_matches": 15,
+        "p_rank_correlations": {
+          "104760": 1.0,
+          "104802": 1.0,
+          "104878": 1.0
+        },
+        "total": 27,
+        "worst_es": {
+          "actual": -0.9818393990226825,
+          "expected": -0.981839399022682,
+          "absolute_error": 4.440892098500626e-16,
+          "relative_error": 4.523033097796918e-16,
+          "pass": true,
+          "term": "B_cells",
+          "seed": 104760
+        },
+        "worst_nes": {
+          "actual": -1.885415277124196,
+          "expected": -1.76211757604137,
+          "absolute_error": 0.123297701082826,
+          "relative_error": 0.0699713247057081,
+          "pass": true,
+          "term": "Naive_CD4_T_cells",
+          "seed": 104802
+        },
+        "worst_p": {
+          "actual": 0.1687041564792176,
+          "expected": 0.205128205128205,
+          "absolute_error": 0.036424048648987406,
+          "relative_error": 0.1775672371638137,
+          "pass": true,
+          "term": "NK_cells",
+          "seed": 104802
+        }
+      }
+    },
+    "c000004": {
+      "clusterProfiler_enricher": {
+        "status": "non-comparable"
+      },
+      "topGO_classic_Fisher_matched_ontology": {
+        "status": "non-comparable",
+        "reason": "no GO annotations supplied"
+      },
+      "fgsea_simple": {
+        "status": "pass",
+        "compared": 15,
+        "unresolved": 0,
+        "significant_matches": 15,
+        "p_rank_correlations": {
+          "31": 0.6842105263157895,
+          "73": 1.0,
+          "149": 0.3684210526315789
+        },
+        "total": 27,
+        "worst_es": {
+          "actual": -0.9841732915177595,
+          "expected": -0.984173291517759,
+          "absolute_error": 4.440892098500626e-16,
+          "relative_error": 4.512307067032912e-16,
+          "pass": true,
+          "term": "B_cells",
+          "seed": 31
+        },
+        "worst_nes": {
+          "actual": 1.4763079566346937,
+          "expected": 1.52680356426492,
+          "absolute_error": 0.050495607630226313,
+          "relative_error": 0.033072759857315004,
+          "pass": true,
+          "term": "CD14-positive_monocytes",
+          "seed": 73
+        },
+        "worst_p": {
+          "actual": 0.01904761904761905,
+          "expected": 0.0294117647058824,
+          "absolute_error": 0.010364145658263352,
+          "relative_error": 0.3523809523809534,
+          "pass": true,
+          "term": "NK_cells",
+          "seed": 73
+        }
+      },
+      "fgsea_multilevel": {
+        "status": "pass",
+        "compared": 12,
+        "unresolved": 3,
+        "significant_matches": 12,
+        "p_rank_correlations": {
+          "104760": 1.0,
+          "104802": 0.9486832980505138,
+          "104878": 1.0
+        },
+        "total": 27,
+        "worst_es": {
+          "actual": -0.9841732915177595,
+          "expected": -0.984173291517759,
+          "absolute_error": 4.440892098500626e-16,
+          "relative_error": 4.512307067032912e-16,
+          "pass": true,
+          "term": "B_cells",
+          "seed": 104760
+        },
+        "worst_nes": {
+          "actual": -1.4499598712278574,
+          "expected": -1.50798766841067,
+          "absolute_error": 0.05802779718281248,
+          "relative_error": 0.03848028627712212,
+          "pass": true,
+          "term": "B_cells",
+          "seed": 104878
+        },
+        "worst_p": {
+          "actual": 0.019176983662418934,
+          "expected": 0.0214154294339572,
+          "absolute_error": 0.002238445771538266,
+          "relative_error": 0.10452490707419076,
+          "pass": true,
+          "term": "NK_cells",
+          "seed": 104760
+        }
+      }
+    },
+    "c000005": {
+      "clusterProfiler_enricher": {
+        "status": "non-comparable"
+      },
+      "topGO_classic_Fisher_matched_ontology": {
+        "status": "non-comparable",
+        "reason": "no GO annotations supplied"
+      },
+      "fgsea_simple": {
+        "status": "pass",
+        "compared": 12,
+        "unresolved": 0,
+        "significant_matches": 12,
+        "p_rank_correlations": {
+          "31": 1.0,
+          "73": 1.0,
+          "149": 1.0
+        },
+        "total": 27,
+        "worst_es": {
+          "actual": -0.9815463165572574,
+          "expected": -0.981546316557257,
+          "absolute_error": 4.440892098500626e-16,
+          "relative_error": 4.524383642003687e-16,
+          "pass": true,
+          "term": "CD8_T_cells",
+          "seed": 31
+        },
+        "worst_nes": {
+          "actual": -1.8451412829021516,
+          "expected": -1.87905631336541,
+          "absolute_error": 0.03391503046325828,
+          "relative_error": 0.018048969699325346,
+          "pass": true,
+          "term": "Naive_CD4_T_cells",
+          "seed": 31
+        },
+        "worst_p": {
+          "actual": 0.8866498740554156,
+          "expected": 0.914364640883978,
+          "absolute_error": 0.02771476682856233,
+          "relative_error": 0.030310409643321944,
+          "pass": true,
+          "term": "FCGR3A-positive_monocytes",
+          "seed": 73
+        }
+      },
+      "fgsea_multilevel": {
+        "status": "pass",
+        "compared": 12,
+        "unresolved": 0,
+        "significant_matches": 12,
+        "p_rank_correlations": {
+          "104760": 1.0,
+          "104802": 1.0,
+          "104878": 1.0
+        },
+        "total": 27,
+        "worst_es": {
+          "actual": -0.9815463165572574,
+          "expected": -0.981546316557257,
+          "absolute_error": 4.440892098500626e-16,
+          "relative_error": 4.524383642003687e-16,
+          "pass": true,
+          "term": "CD8_T_cells",
+          "seed": 104760
+        },
+        "worst_nes": {
+          "actual": -0.6939984217956126,
+          "expected": -0.664921739090107,
+          "absolute_error": 0.029076682705505563,
+          "relative_error": 0.043729481224805064,
+          "pass": true,
+          "term": "FCGR3A-positive_monocytes",
+          "seed": 104802
+        },
+        "worst_p": {
+          "actual": 0.8866498740554156,
+          "expected": 0.909560723514212,
+          "absolute_error": 0.0229108494587964,
+          "relative_error": 0.025188916876574447,
+          "pass": true,
+          "term": "FCGR3A-positive_monocytes",
+          "seed": 104802
+        }
+      }
+    },
+    "c000006": {
+      "clusterProfiler_enricher": {
+        "status": "non-comparable"
+      },
+      "topGO_classic_Fisher_matched_ontology": {
+        "status": "non-comparable",
+        "reason": "no GO annotations supplied"
+      },
+      "fgsea_simple": {
+        "status": "pass",
+        "compared": 18,
+        "unresolved": 0,
+        "significant_matches": 18,
+        "p_rank_correlations": {
+          "31": 0.8235294117647058,
+          "73": 0.8116794499134278,
+          "149": 1.0
+        },
+        "total": 27,
+        "worst_es": {
+          "actual": -0.9884764058055576,
+          "expected": -0.988476405805558,
+          "absolute_error": 3.3306690738754696e-16,
+          "relative_error": 3.3694977991519624e-16,
+          "pass": true,
+          "term": "CD14-positive_monocytes",
+          "seed": 31
+        },
+        "worst_nes": {
+          "actual": 1.5312481666541986,
+          "expected": 1.48205404116575,
+          "absolute_error": 0.0491941254884487,
+          "relative_error": 0.033193206267805,
+          "pass": true,
+          "term": "NK_cells",
+          "seed": 149
+        },
+        "worst_p": {
+          "actual": 0.07592190889370933,
+          "expected": 0.0866666666666667,
+          "absolute_error": 0.010744757772957372,
+          "relative_error": 0.12397797430335425,
+          "pass": true,
+          "term": "CD8_T_cells",
+          "seed": 149
+        }
+      },
+      "fgsea_multilevel": {
+        "status": "pass",
+        "compared": 15,
+        "unresolved": 3,
+        "significant_matches": 15,
+        "p_rank_correlations": {
+          "104760": 1.0,
+          "104802": 1.0,
+          "104878": 1.0
+        },
+        "total": 27,
+        "worst_es": {
+          "actual": -0.9884764058055576,
+          "expected": -0.988476405805558,
+          "absolute_error": 3.3306690738754696e-16,
+          "relative_error": 3.3694977991519624e-16,
+          "pass": true,
+          "term": "CD14-positive_monocytes",
+          "seed": 104760
+        },
+        "worst_nes": {
+          "actual": -1.547540919983953,
+          "expected": -1.4973102715264,
+          "absolute_error": 0.050230648457552984,
+          "relative_error": 0.033547254308451686,
+          "pass": true,
+          "term": "CD14-positive_monocytes",
+          "seed": 104802
+        },
+        "worst_p": {
+          "actual": 0.07592190889370933,
+          "expected": 0.0588235294117647,
+          "absolute_error": 0.017098379481944627,
+          "relative_error": 0.2906724511930587,
+          "pass": true,
+          "term": "CD8_T_cells",
+          "seed": 104878
+        }
+      }
+    },
+    "c000007": {
+      "clusterProfiler_enricher": {
+        "status": "non-comparable"
+      },
+      "topGO_classic_Fisher_matched_ontology": {
+        "status": "non-comparable",
+        "reason": "no GO annotations supplied"
+      },
+      "fgsea_simple": {
+        "status": "pass",
+        "compared": 21,
+        "unresolved": 0,
+        "significant_matches": 21,
+        "p_rank_correlations": {
+          "31": 0.9369749612033813,
+          "73": 0.9369749612033813,
+          "149": 0.9910312089651149
+        },
+        "total": 27,
+        "worst_es": {
+          "actual": -0.9927065859528845,
+          "expected": -0.992706585952885,
+          "absolute_error": 4.440892098500626e-16,
+          "relative_error": 4.473519327201679e-16,
+          "pass": true,
+          "term": "CD14-positive_monocytes",
+          "seed": 31
+        },
+        "worst_nes": {
+          "actual": -1.6256873706006785,
+          "expected": -1.66046546087833,
+          "absolute_error": 0.03477809027765155,
+          "relative_error": 0.02094478391574319,
+          "pass": true,
+          "term": "CD8_T_cells",
+          "seed": 31
+        },
+        "worst_p": {
+          "actual": 0.07913669064748201,
+          "expected": 0.0660714285714286,
+          "absolute_error": 0.013065262076053408,
+          "relative_error": 0.19774450709702446,
+          "pass": true,
+          "term": "Dendritic_cells",
+          "seed": 31
+        }
+      },
+      "fgsea_multilevel": {
+        "status": "pass",
+        "compared": 18,
+        "unresolved": 3,
+        "significant_matches": 18,
+        "p_rank_correlations": {
+          "104760": 1.0,
+          "104802": 1.0,
+          "104878": 1.0
+        },
+        "total": 27,
+        "worst_es": {
+          "actual": -0.9927065859528845,
+          "expected": -0.992706585952885,
+          "absolute_error": 4.440892098500626e-16,
+          "relative_error": 4.473519327201679e-16,
+          "pass": true,
+          "term": "CD14-positive_monocytes",
+          "seed": 104760
+        },
+        "worst_nes": {
+          "actual": -1.5110650670587702,
+          "expected": -1.53596693926434,
+          "absolute_error": 0.02490187220556983,
+          "relative_error": 0.01621250534044484,
+          "pass": true,
+          "term": "Memory_CD4_T_cells",
+          "seed": 104878
+        },
+        "worst_p": {
+          "actual": 0.07913669064748201,
+          "expected": 0.0672268907563025,
+          "absolute_error": 0.011909799891179504,
+          "relative_error": 0.17715827338129517,
+          "pass": true,
+          "term": "Dendritic_cells",
+          "seed": 104760
+        }
+      }
+    },
+    "c000008": {
+      "clusterProfiler_enricher": {
+        "status": "non-comparable"
+      },
+      "topGO_classic_Fisher_matched_ontology": {
+        "status": "non-comparable",
+        "reason": "no GO annotations supplied"
+      },
+      "fgsea_simple": {
+        "status": "pass",
+        "compared": 18,
+        "unresolved": 0,
+        "significant_matches": 17,
+        "p_rank_correlations": {
+          "31": 0.8980265101338746,
+          "73": 1.0,
+          "149": 0.8980265101338746
+        },
+        "total": 27,
+        "worst_es": {
+          "actual": -0.9936547297790096,
+          "expected": -0.99365472977901,
+          "absolute_error": 4.440892098500626e-16,
+          "relative_error": 4.469250701889464e-16,
+          "pass": true,
+          "term": "B_cells",
+          "seed": 31
+        },
+        "worst_nes": {
+          "actual": -1.5411134254743197,
+          "expected": -1.5837806609497,
+          "absolute_error": 0.042667235475380316,
+          "relative_error": 0.026940116474079994,
+          "pass": true,
+          "term": "CD14-positive_monocytes",
+          "seed": 31
+        },
+        "worst_p": {
+          "actual": 0.053452115812917596,
+          "expected": 0.0385487528344671,
+          "absolute_error": 0.014903362978450498,
+          "relative_error": 0.3866107690292161,
+          "pass": true,
+          "term": "Platelets",
+          "seed": 31
+        }
+      },
+      "fgsea_multilevel": {
+        "status": "pass",
+        "compared": 18,
+        "unresolved": 0,
+        "significant_matches": 18,
+        "p_rank_correlations": {
+          "104760": 1.0,
+          "104802": 1.0,
+          "104878": 1.0
+        },
+        "total": 27,
+        "worst_es": {
+          "actual": -0.9936547297790096,
+          "expected": -0.99365472977901,
+          "absolute_error": 4.440892098500626e-16,
+          "relative_error": 4.469250701889464e-16,
+          "pass": true,
+          "term": "B_cells",
+          "seed": 104760
+        },
+        "worst_nes": {
+          "actual": -1.5411134254743197,
+          "expected": -1.5812774821773,
+          "absolute_error": 0.04016405670298018,
+          "relative_error": 0.025399752513820217,
+          "pass": true,
+          "term": "CD14-positive_monocytes",
+          "seed": 104878
+        },
+        "worst_p": {
+          "actual": 0.053452115812917596,
+          "expected": 0.0774193548387097,
+          "absolute_error": 0.0239672390257921,
+          "relative_error": 0.30957683741648123,
+          "pass": true,
+          "term": "Platelets",
+          "seed": 104802
+        }
+      }
+    },
+    "c000009": {
+      "clusterProfiler_enricher": {
+        "status": "non-comparable"
+      },
+      "topGO_classic_Fisher_matched_ontology": {
+        "status": "non-comparable",
+        "reason": "no GO annotations supplied"
+      },
+      "fgsea_simple": {
+        "status": "pass",
+        "compared": 18,
+        "unresolved": 0,
+        "significant_matches": 18,
+        "p_rank_correlations": {
+          "31": 0.9856107606091623,
+          "73": 0.6982532518267537,
+          "149": 0.6761234037828133
+        },
+        "total": 27,
+        "worst_es": {
+          "actual": -0.9894245496316826,
+          "expected": -0.989424549631682,
+          "absolute_error": 5.551115123125783e-16,
+          "relative_error": 5.610448138963413e-16,
+          "pass": true,
+          "term": "FCGR3A-positive_monocytes",
+          "seed": 31
+        },
+        "worst_nes": {
+          "actual": 1.7492730852974507,
+          "expected": 1.78736067251078,
+          "absolute_error": 0.03808758721332928,
+          "relative_error": 0.0213094020692679,
+          "pass": true,
+          "term": "Naive_CD4_T_cells",
+          "seed": 73
+        },
+        "worst_p": {
+          "actual": 0.10118043844856661,
+          "expected": 0.135179153094463,
+          "absolute_error": 0.03399871464589638,
+          "relative_error": 0.2515085637660278,
+          "pass": true,
+          "term": "Platelets",
+          "seed": 73
+        }
+      },
+      "fgsea_multilevel": {
+        "status": "pass",
+        "compared": 18,
+        "unresolved": 0,
+        "significant_matches": 18,
+        "p_rank_correlations": {
+          "104760": 1.0,
+          "104802": 1.0,
+          "104878": 1.0
+        },
+        "total": 27,
+        "worst_es": {
+          "actual": -0.9894245496316826,
+          "expected": -0.989424549631682,
+          "absolute_error": 5.551115123125783e-16,
+          "relative_error": 5.610448138963413e-16,
+          "pass": true,
+          "term": "FCGR3A-positive_monocytes",
+          "seed": 104760
+        },
+        "worst_nes": {
+          "actual": -1.5018961399828976,
+          "expected": -1.46109561705976,
+          "absolute_error": 0.04080052292313763,
+          "relative_error": 0.027924608387535018,
+          "pass": true,
+          "term": "CD14-positive_monocytes",
+          "seed": 104760
+        },
+        "worst_p": {
+          "actual": 0.10118043844856661,
+          "expected": 0.124579124579125,
+          "absolute_error": 0.023398686130558385,
+          "relative_error": 0.187821885966914,
+          "pass": true,
+          "term": "Platelets",
+          "seed": 104802
+        }
+      }
+    }
+  },
+  "total_checks": {
+    "pass": 232,
+    "fail": 2,
+    "non-comparable": 18
+  }
+}

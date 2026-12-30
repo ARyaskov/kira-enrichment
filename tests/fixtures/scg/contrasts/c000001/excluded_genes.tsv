@@ -1,0 +1,3 @@
+gene_id	method	stage	reason
+g4	ora	eligibility	zero_variance
+g4	gsea	eligibility	zero_variance

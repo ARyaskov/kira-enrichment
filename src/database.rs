@@ -400,6 +400,10 @@ impl<M: AsRef<[GeneId]>> Database<M> {
         self.genes.get(id as usize).map(String::as_str)
     }
 
+    pub fn has_namespace(&self, namespace: &str) -> bool {
+        namespace == self.species.canonical_namespace || self.aliases.contains_key(namespace)
+    }
+
     pub fn resolve(&self, namespace: &str, identifier: &str) -> Mapping<'_> {
         if namespace == self.species.canonical_namespace {
             return self

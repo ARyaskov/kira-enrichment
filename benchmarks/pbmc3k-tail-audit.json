@@ -1,0 +1,84 @@
+{
+  "numpy": "2.6.0",
+  "seed": 77839,
+  "failures": [
+    {
+      "contrast": "c000001",
+      "method": "multilevel",
+      "term": "Naive_CD4_T_cells",
+      "size": 3,
+      "es": -0.8733770970094822,
+      "route": "permutation",
+      "native": 0.036521739130434785,
+      "fgsea": [
+        {
+          "seed": 104760,
+          "p": 0.0107253036956789,
+          "log2err": 0.380730400722792,
+          "passed": false
+        },
+        {
+          "seed": 104802,
+          "p": 0.0164146030863763,
+          "log2err": 0.352487857583619,
+          "passed": true
+        },
+        {
+          "seed": 104878,
+          "p": 0.0258786695300873,
+          "log2err": 0.352487857583619,
+          "passed": true
+        }
+      ],
+      "independent": {
+        "draws": 20000000,
+        "sign_draws": 11474842,
+        "extreme": 310515,
+        "estimate": 0.02706050331673412,
+        "wilson95": [
+          0.0269667771033833,
+          0.027154546195667303
+        ]
+      }
+    },
+    {
+      "contrast": "c000002",
+      "method": "multilevel",
+      "term": "CD8_T_cells",
+      "size": 3,
+      "es": 0.9967906637490882,
+      "route": "multilevel",
+      "native": 5.196511788970332e-06,
+      "fgsea": [
+        {
+          "seed": 104760,
+          "p": 1.58056015079163e-06,
+          "log2err": 0.643551836150722,
+          "passed": false
+        },
+        {
+          "seed": 104802,
+          "p": 3.08059319938102e-06,
+          "log2err": 0.627256739718528,
+          "passed": true
+        },
+        {
+          "seed": 104878,
+          "p": 6.04979590556539e-06,
+          "log2err": 0.610526878385931,
+          "passed": true
+        }
+      ],
+      "independent": {
+        "draws": 20000000,
+        "sign_draws": 9007010,
+        "extreme": 56,
+        "estimate": 6.217379574353754e-06,
+        "wilson95": [
+          4.788302939655111e-06,
+          8.07296296236575e-06
+        ]
+      }
+    }
+  ]
+}

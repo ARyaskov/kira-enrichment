@@ -1,0 +1,3 @@
+# Preserve byte-level producer digests across platforms. Empty terminal TSV fields are significant.
+tests/fixtures/scg/** -text
+tests/fixtures/scg/contrasts/*/all_tested_genes.tsv whitespace=-blank-at-eol

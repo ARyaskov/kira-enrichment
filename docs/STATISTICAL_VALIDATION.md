@@ -21,4 +21,4 @@ The pinned yeast GO and human Reactome controls independently validate membershi
 
 At nominal BH 0.05, 128 seeded foregrounds against 60 correlated true nulls had empirical FDR 0.0156 (Monte Carlo standard error 0.0110). A second scenario combined 10 planted overrepresented terms with 60 conservatively depleted terms. It measured empirical FDR 0.00213 (standard error 0.00122) and empirical power 1.00. No numerical failures were observed in the 16,640 result rows. These synthetic cases check specific behaviors and do not establish FDR control in observational biological datasets. See [simulation outputs](../benchmarks/ora-calibration.json).
 
-Broader GSEA FDR and power, pathway sensitivity, cross-platform tolerance, and biological interpretation reproducibility remain open validation tasks.
+The [0.2.0 validation report](VALIDATION_0.2.0.md) adds R comparisons, PBMC3k and [GSEA FDR, power and held-out calibration](GSEA_MULTILEVEL.md). Cross-platform tolerance and biological interpretation reproducibility remain open.

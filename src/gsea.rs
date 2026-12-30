@@ -4,6 +4,8 @@ use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashSet};
 use std::fmt;
 
+use serde::Serialize;
+
 use crate::stats::{Adjustment, adjust};
 use crate::{Database, Error, GeneId, Result};
 
@@ -87,7 +89,8 @@ impl Default for MultilevelOptions {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum GseaStatus {
     Simple,
     PermutationResolutionLimit,
@@ -97,6 +100,40 @@ pub enum GseaStatus {
     MultilevelBudget,
     MultilevelPilotStalled,
     MultilevelUncertain,
+}
+
+/// The algorithm selected for this hypothesis.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GseaInferenceRoute {
+    None,
+    Permutation,
+    Multilevel,
+}
+
+/// Outcome independent of the selected algorithm and its uncertainty model.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GseaComputationOutcome {
+    Estimated,
+    UnavailableDirection,
+    InsufficientTailDraws,
+    PermutationResolution,
+    EvaluationBudgetExhausted,
+    LevelBudgetExhausted,
+    ParticleMembershipBudgetExhausted,
+    PilotStalled,
+    InsufficientPrecision,
+    RepresentationalUnderflow,
+}
+
+/// Interpretation of the reported numerical uncertainty.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GseaUncertaintyReliability {
+    Unavailable,
+    BinomialDiagnostic,
+    ExperimentalDeltaMethod,
 }
 
 impl fmt::Display for GseaStatus {
@@ -114,7 +151,7 @@ impl fmt::Display for GseaStatus {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize)]
 pub struct LeadingEdgeGene {
     pub id: GeneId,
     /// One-based position in the sorted ranking.
@@ -124,7 +161,7 @@ pub struct LeadingEdgeGene {
     pub contribution: f64,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize)]
 pub struct GseaResult {
     pub id: String,
     pub collection: String,
@@ -152,12 +189,41 @@ pub struct GseaResult {
     pub zero_exceedance_upper_bound: Option<f64>,
     pub levels: usize,
     pub evaluations: usize,
+    /// Completed independent replicates, including zero-survival estimates.
+    pub multilevel_replicates_completed: usize,
+    /// Completed replicates that reached the final event with positive mass.
+    pub multilevel_replicates_nonzero: usize,
     /// The estimate was shared with an equally extreme set of the same size and direction.
     pub reused_multilevel_estimate: bool,
     pub tied_adjacent_ranks: usize,
     /// All hits had statistic zero with a positive exponent, so uniform hit weights were used.
     pub zero_weight_fallback: bool,
+    pub inference_route: GseaInferenceRoute,
+    pub computation_outcome: GseaComputationOutcome,
+    pub uncertainty_reliability: GseaUncertaintyReliability,
     pub status: GseaStatus,
+}
+
+impl GseaResult {
+    /// A finite adjusted log probability is present, but its exponential underflowed.
+    pub fn adjusted_probability_underflow(&self) -> bool {
+        self.log_adjusted_p.is_some() && self.adjusted_p.is_none()
+    }
+
+    fn set_log_p(&mut self, log_p: f64) {
+        self.log_p_value = Some(log_p);
+        let p = log_p.exp();
+        self.p_value = (p > 0.0).then_some(p);
+        if self.p_value.is_none() {
+            self.computation_outcome = GseaComputationOutcome::RepresentationalUnderflow;
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+enum MultilevelRouting {
+    Adaptive,
+    Diagnostic { fixed_pilot_seed: Option<u64> },
 }
 
 /// Analyze exactly the declared eligible genes. The ranking must contain each
@@ -167,6 +233,43 @@ pub fn gsea(
     ranking: &[(GeneId, f64)],
     universe: &[GeneId],
     options: &GseaOptions,
+) -> Result<Vec<GseaResult>> {
+    gsea_impl(db, ranking, universe, options, MultilevelRouting::Adaptive)
+}
+
+/// Run multilevel estimation for every score with a usable direction.
+///
+/// This experimental route bypasses the permutation screen for calibration
+/// studies. Initial permutations still determine NES. A fixed pilot seed can
+/// hold the thresholds constant while independent replicate seeds vary. A fixed
+/// pilot is comparable only within the same ranking, target, and configuration.
+pub fn diagnose_multilevel(
+    db: &Database<impl AsRef<[GeneId]>>,
+    ranking: &[(GeneId, f64)],
+    universe: &[GeneId],
+    options: &GseaOptions,
+    fixed_pilot_seed: Option<u64>,
+) -> Result<Vec<GseaResult>> {
+    if options.method != GseaMethod::Multilevel {
+        return Err(Error::Invalid(
+            "multilevel diagnostics require the multilevel GSEA method".into(),
+        ));
+    }
+    gsea_impl(
+        db,
+        ranking,
+        universe,
+        options,
+        MultilevelRouting::Diagnostic { fixed_pilot_seed },
+    )
+}
+
+fn gsea_impl(
+    db: &Database<impl AsRef<[GeneId]>>,
+    ranking: &[(GeneId, f64)],
+    universe: &[GeneId],
+    options: &GseaOptions,
+    routing: MultilevelRouting,
 ) -> Result<Vec<GseaResult>> {
     crate::hardware::check()?;
     validate_options(options)?;
@@ -230,9 +333,14 @@ pub fn gsea(
             zero_exceedance_upper_bound: None,
             levels: 0,
             evaluations: 0,
+            multilevel_replicates_completed: 0,
+            multilevel_replicates_nonzero: 0,
             reused_multilevel_estimate: false,
             tied_adjacent_ranks: ranking.ties,
             zero_weight_fallback: score.weights == Weights::Uniform && options.weight != 0.0,
+            inference_route: GseaInferenceRoute::None,
+            computation_outcome: GseaComputationOutcome::UnavailableDirection,
+            uncertainty_reliability: GseaUncertaintyReliability::Unavailable,
             status: GseaStatus::NoScoreDirection,
         });
     }
@@ -262,17 +370,21 @@ pub fn gsea(
         }
     }
     if workers <= 1 {
-        infer_groups(&ranking, options, &mut groups)?;
+        infer_groups(&ranking, options, routing, &mut groups)?;
     } else {
-        let chunk_size = groups.len().div_ceil(workers);
         std::thread::scope(|scope| -> Result<()> {
-            let mut pending = Vec::new();
-            for batch in groups.chunks_mut(chunk_size) {
+            let mut pending = Vec::with_capacity(workers);
+            let chunk_size = groups.len() / workers;
+            let remainder = groups.len() % workers;
+            let mut remaining = groups.as_mut_slice();
+            for worker in 0..workers {
+                let (batch, rest) =
+                    remaining.split_at_mut(chunk_size + usize::from(worker < remainder));
+                remaining = rest;
                 let ranking = &ranking;
-                pending.push(
-                    std::thread::Builder::new()
-                        .spawn_scoped(scope, move || infer_groups(ranking, options, batch))?,
-                );
+                pending.push(std::thread::Builder::new().spawn_scoped(scope, move || {
+                    infer_groups(ranking, options, routing, batch)
+                })?);
             }
             for worker in pending {
                 worker
@@ -283,16 +395,7 @@ pub fn gsea(
         })?;
     }
     let mut results: Vec<_> = groups.into_iter().flat_map(|(_, rows)| rows).collect();
-    // Keep unreported hypotheses in the selected family with a neutral rank.
-    let mut family: Vec<_> = results
-        .iter()
-        .map(|result| result.log_p_value.unwrap_or(0.0))
-        .collect();
-    adjust(&mut family, options.adjustment)?;
-    for (result, adjusted) in results.iter_mut().zip(family) {
-        result.log_adjusted_p = result.log_p_value.map(|_| adjusted);
-        result.adjusted_p = result.log_adjusted_p.map(f64::exp).filter(|&p| p > 0.0);
-    }
+    adjust_results(&mut results, options.adjustment)?;
     results.sort_by(|left, right| {
         left.collection
             .cmp(&right.collection)
@@ -301,9 +404,24 @@ pub fn gsea(
     Ok(results)
 }
 
+fn adjust_results(results: &mut [GseaResult], adjustment: Adjustment) -> Result<()> {
+    // Keep unreported hypotheses in the selected family with a neutral rank.
+    let mut family: Vec<_> = results
+        .iter()
+        .map(|result| result.log_p_value.unwrap_or(0.0))
+        .collect();
+    adjust(&mut family, adjustment)?;
+    for (result, adjusted) in results.iter_mut().zip(family) {
+        result.log_adjusted_p = result.log_p_value.map(|_| adjusted);
+        result.adjusted_p = result.log_adjusted_p.map(f64::exp).filter(|&p| p > 0.0);
+    }
+    Ok(())
+}
+
 fn infer_groups(
     ranking: &Ranking,
     options: &GseaOptions,
+    routing: MultilevelRouting,
     groups: &mut [(usize, Vec<GseaResult>)],
 ) -> Result<()> {
     let mut sampler = Sampler::default();
@@ -311,8 +429,8 @@ fn infer_groups(
         let size = *size;
         // Any call reuses only its own size-matched null. The stream depends on
         // the ranking identity, scoring convention, seed and algorithm revision.
-        let seed =
-            mix(options.seed ^ ranking.identity ^ mix(size as u64) ^ options.score_type as u64);
+        let stream = ranking.identity ^ mix(size as u64) ^ options.score_type as u64;
+        let seed = mix(options.seed ^ stream);
         let mut rng = Rng(seed);
         let mut scores = Vec::new();
         scores
@@ -340,49 +458,68 @@ fn infer_groups(
                 result.normalization_denominator = Some(denominator);
                 result.nes = Some(result.es / denominator);
             }
-            if tail_count == 0 {
+            let diagnostic = matches!(routing, MultilevelRouting::Diagnostic { .. });
+            result.inference_route = GseaInferenceRoute::Permutation;
+            if tail_count == 0 && !diagnostic {
                 result.status = GseaStatus::InsufficientNullTail;
+                result.computation_outcome = GseaComputationOutcome::InsufficientTailDraws;
                 continue;
             }
             let simple = (extreme_count + 1) as f64 / (tail_count + 1) as f64;
-            if extreme_count == 0 {
+            if extreme_count == 0 && tail_count > 0 {
                 result.zero_exceedance_upper_bound =
                     Some(-(0.05_f64.ln() / tail_count as f64).exp_m1());
             }
-            if options.method == GseaMethod::Multilevel && extreme_count < 10 {
+            if options.method == GseaMethod::Multilevel && (diagnostic || extreme_count < 10) {
+                result.inference_route = GseaInferenceRoute::Multilevel;
                 let target = sign * observed;
                 let key = (sign.is_sign_positive(), target.to_bits());
                 result.reused_multilevel_estimate = estimates.contains_key(&key);
                 let estimate = estimates.entry(key).or_insert_with(|| {
+                    let estimate_seed = mix(seed ^ observed.to_bits() ^ 0x22dc_42e9_af24_461b);
+                    let pilot_seed = match routing {
+                        MultilevelRouting::Diagnostic {
+                            fixed_pilot_seed: Some(fixed),
+                        } => mix(fixed ^ stream ^ observed.to_bits() ^ 0x9bf8_b703_93a3_d281),
+                        _ => estimate_seed,
+                    };
                     multilevel(
                         ranking,
                         size,
                         target,
                         sign,
                         options.score_type,
-                        mix(seed ^ observed.to_bits() ^ 0x22dc_42e9_af24_461b),
+                        SplittingSeeds {
+                            estimation: estimate_seed,
+                            pilot: pilot_seed,
+                        },
                         options.multilevel,
                     )
                 });
                 result.levels = estimate.levels;
                 result.evaluations = estimate.evaluations;
+                result.multilevel_replicates_completed = estimate.replicates_completed;
+                result.multilevel_replicates_nonzero = estimate.replicates_nonzero;
                 result.status = estimate.status;
+                result.computation_outcome = estimate.outcome;
                 result.log_monte_carlo_se = estimate.relative_se;
                 if let Some(log_p) = estimate.log_p {
-                    let p = log_p.exp();
-                    result.log_p_value = Some(log_p);
-                    result.p_value = (p > 0.0).then_some(p);
+                    result.set_log_p(log_p);
+                    result.uncertainty_reliability =
+                        GseaUncertaintyReliability::ExperimentalDeltaMethod;
                     result.monte_carlo_se = result
                         .p_value
                         .zip(estimate.relative_se)
                         .map(|(p, se)| p * se);
                 }
             } else {
-                result.status = if extreme_count == 0 {
-                    GseaStatus::PermutationResolutionLimit
+                if extreme_count == 0 {
+                    result.status = GseaStatus::PermutationResolutionLimit;
+                    result.computation_outcome = GseaComputationOutcome::PermutationResolution;
                 } else {
-                    GseaStatus::Simple
-                };
+                    result.status = GseaStatus::Simple;
+                    result.computation_outcome = GseaComputationOutcome::Estimated;
+                }
                 result.p_value = Some(simple);
                 result.log_p_value = Some(simple.ln());
                 if (1..tail_count).contains(&extreme_count) {
@@ -390,13 +527,16 @@ fn infer_groups(
                     result.monte_carlo_se =
                         Some((proportion * (1.0 - proportion) / tail_count as f64).sqrt());
                 }
+                if result.monte_carlo_se.is_some() || result.zero_exceedance_upper_bound.is_some() {
+                    result.uncertainty_reliability = GseaUncertaintyReliability::BinomialDiagnostic;
+                }
             }
         }
     }
     Ok(())
 }
 
-fn validate_options(options: &GseaOptions) -> Result<()> {
+pub(crate) fn validate_options(options: &GseaOptions) -> Result<()> {
     let ml = options.multilevel;
     if options.max_workspace_bytes == 0
         || !(1..=64).contains(&options.threads)
@@ -815,7 +955,7 @@ struct Splitting<'a> {
 }
 
 impl Splitting<'_> {
-    fn evaluate(&mut self, hits: &[usize]) -> std::result::Result<f64, GseaStatus> {
+    fn evaluate(&mut self, hits: &[usize]) -> std::result::Result<f64, GseaComputationOutcome> {
         self.count()?;
         Ok(self.sign
             * self
@@ -823,15 +963,18 @@ impl Splitting<'_> {
                 .inference_score(self.ranking.score(hits, self.score_type).es))
     }
 
-    fn count(&mut self) -> std::result::Result<(), GseaStatus> {
+    fn count(&mut self) -> std::result::Result<(), GseaComputationOutcome> {
         if self.evaluations == self.options.max_evaluations {
-            return Err(GseaStatus::MultilevelBudget);
+            return Err(GseaComputationOutcome::EvaluationBudgetExhausted);
         }
         self.evaluations += 1;
         Ok(())
     }
 
-    fn population(&mut self, rng: &mut Rng) -> std::result::Result<Vec<Particle>, GseaStatus> {
+    fn population(
+        &mut self,
+        rng: &mut Rng,
+    ) -> std::result::Result<Vec<Particle>, GseaComputationOutcome> {
         let mut population = Vec::with_capacity(self.options.particles);
         while population.len() < self.options.particles {
             self.count()?;
@@ -857,7 +1000,7 @@ impl Splitting<'_> {
         survivors: &[Particle],
         cut: f64,
         rng: &mut Rng,
-    ) -> std::result::Result<Vec<Particle>, GseaStatus> {
+    ) -> std::result::Result<Vec<Particle>, GseaComputationOutcome> {
         let mut next = Vec::with_capacity(self.options.particles);
         for _ in 0..self.options.particles {
             let mut particle = survivors[rng.below(survivors.len())].clone();
@@ -888,7 +1031,11 @@ impl Splitting<'_> {
         Ok(next)
     }
 
-    fn pilot(&mut self, target: f64, rng: &mut Rng) -> std::result::Result<Vec<f64>, GseaStatus> {
+    fn pilot(
+        &mut self,
+        target: f64,
+        rng: &mut Rng,
+    ) -> std::result::Result<Vec<f64>, GseaComputationOutcome> {
         let mut population = self.population(rng)?;
         let mut levels = Vec::new();
         loop {
@@ -898,13 +1045,13 @@ impl Splitting<'_> {
                 return Ok(levels);
             }
             if levels.len() == self.options.max_levels {
-                return Err(GseaStatus::MultilevelBudget);
+                return Err(GseaComputationOutcome::LevelBudgetExhausted);
             }
             // A strict threshold keeps whole groups of equal scores together.
             // The final event separately uses the observed inclusive threshold.
             let start = population.partition_point(|p| p.score <= cut);
             if start == population.len() {
-                return Err(GseaStatus::MultilevelPilotStalled);
+                return Err(GseaComputationOutcome::PilotStalled);
             }
             levels.push(cut);
             population = self.transition(&population[start..], cut, rng)?;
@@ -916,7 +1063,7 @@ impl Splitting<'_> {
         levels: &[f64],
         target: f64,
         rng: &mut Rng,
-    ) -> std::result::Result<f64, GseaStatus> {
+    ) -> std::result::Result<f64, GseaComputationOutcome> {
         let mut population = self.population(rng)?;
         let mut log_probability = 0.0;
         for &cut in levels {
@@ -949,10 +1096,18 @@ fn complement_position(hits: &[usize], missing_rank: usize) -> usize {
 
 struct MultilevelEstimate {
     status: GseaStatus,
+    outcome: GseaComputationOutcome,
     levels: usize,
     evaluations: usize,
+    replicates_completed: usize,
+    replicates_nonzero: usize,
     log_p: Option<f64>,
     relative_se: Option<f64>,
+}
+
+struct SplittingSeeds {
+    estimation: u64,
+    pilot: u64,
 }
 
 fn multilevel(
@@ -961,13 +1116,16 @@ fn multilevel(
     target: f64,
     sign: f64,
     score_type: ScoreType,
-    seed: u64,
+    seeds: SplittingSeeds,
     options: MultilevelOptions,
 ) -> MultilevelEstimate {
     let mut estimate = MultilevelEstimate {
         status: GseaStatus::MultilevelBudget,
+        outcome: GseaComputationOutcome::ParticleMembershipBudgetExhausted,
         levels: 0,
         evaluations: 0,
+        replicates_completed: 0,
+        replicates_nonzero: 0,
         log_p: None,
         relative_se: None,
     };
@@ -986,32 +1144,43 @@ fn multilevel(
     // Pilot and estimation use distinct streams. With the pilot thresholds
     // fixed, multinomial resampling and conditional invariant mutations give
     // a sequential Monte Carlo estimate of the sign-conditional event mass.
-    let levels = match model.pilot(target, &mut Rng(mix(seed ^ 0x348d_02e0_aa89_198f))) {
+    let levels = match model.pilot(target, &mut Rng(mix(seeds.pilot ^ 0x348d_02e0_aa89_198f))) {
         Ok(levels) => levels,
-        Err(status) => {
+        Err(outcome) => {
             estimate.evaluations = model.evaluations;
-            estimate.status = status;
+            estimate.outcome = outcome;
+            if outcome == GseaComputationOutcome::PilotStalled {
+                estimate.status = GseaStatus::MultilevelPilotStalled;
+            }
             return estimate;
         }
     };
     estimate.levels = levels.len();
     let mut replicates = Vec::with_capacity(options.replicates);
     for replicate in 0..options.replicates {
-        let mut rng = Rng(mix(seed ^ 0xf0c3_0d80_0b57_bdc9 ^ replicate as u64));
+        let mut rng = Rng(mix(seeds.estimation
+            ^ 0xf0c3_0d80_0b57_bdc9
+            ^ replicate as u64));
         match model.replicate(&levels, target, &mut rng) {
-            Ok(prob) => replicates.push(prob),
-            Err(status) => {
+            Ok(prob) => {
+                estimate.replicates_completed += 1;
+                estimate.replicates_nonzero += usize::from(prob.is_finite());
+                replicates.push(prob);
+            }
+            Err(outcome) => {
                 estimate.evaluations = model.evaluations;
-                estimate.status = status;
+                estimate.outcome = outcome;
                 return estimate;
             }
         }
     }
     estimate.evaluations = model.evaluations;
     estimate.status = GseaStatus::MultilevelUncertain;
-    if replicates.iter().filter(|v| v.is_finite()).count() < 2 {
+    estimate.outcome = GseaComputationOutcome::InsufficientTailDraws;
+    if estimate.replicates_nonzero < 2 {
         return estimate;
     }
+    estimate.outcome = GseaComputationOutcome::InsufficientPrecision;
     let largest = replicates.iter().copied().fold(f64::NEG_INFINITY, f64::max);
     let count = replicates.len() as f64;
     let average = replicates.iter().map(|v| (v - largest).exp()).sum::<f64>() / count;
@@ -1024,6 +1193,7 @@ fn multilevel(
     estimate.relative_se = Some(relative_se);
     if relative_se > 0.0 && relative_se <= 0.5 {
         estimate.status = GseaStatus::Multilevel;
+        estimate.outcome = GseaComputationOutcome::Estimated;
         estimate.log_p = Some((largest + average.ln()).min(0.0));
     }
     estimate
@@ -1238,6 +1408,14 @@ mod tests {
             .copied()
             .zip(values.into_iter().map(f64::from))
             .collect();
+        let scoring = Ranking::new(24, &scores, &ids, 1.0).unwrap();
+        let stored_score = 0.7_f64;
+        let rounded_score = stored_score.next_up();
+        assert_ne!(stored_score.to_bits(), rounded_score.to_bits());
+        assert_eq!(
+            scoring.inference_score(stored_score),
+            scoring.inference_score(rounded_score)
+        );
         let db = fixture(24, &[("A", &[0, 1, 3, 21]), ("B", &[2, 7, 8, 10])]);
         // Both memberships have exact weighted ES 7/10. A full integer walk
         // gives 1,644 extreme subsets out of 5,792 positive subsets.
@@ -1311,7 +1489,141 @@ mod tests {
         };
         let limited = gsea(&db, &scores, &ids, &budgeted).unwrap().remove(0);
         assert_eq!(limited.status, GseaStatus::MultilevelBudget);
+        assert_eq!(limited.inference_route, GseaInferenceRoute::Multilevel);
+        assert_eq!(
+            limited.computation_outcome,
+            GseaComputationOutcome::EvaluationBudgetExhausted
+        );
+        assert_eq!(
+            limited.uncertainty_reliability,
+            GseaUncertaintyReliability::Unavailable
+        );
+        assert_eq!(limited.multilevel_replicates_completed, 0);
         assert_eq!(limited.evaluations, 1);
         assert_eq!((limited.p_value, limited.adjusted_p), (None, None));
+    }
+
+    #[test]
+    fn unresolved_hypotheses_and_underflow_have_distinct_family_semantics() {
+        let db = fixture(24, &[("A", &[0, 1]), ("B", &[0, 23])]);
+        let (scores, ids) = ranking(24);
+        let mut rows = gsea(
+            &db,
+            &scores,
+            &ids,
+            &GseaOptions {
+                weight: 0.0,
+                ..GseaOptions::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            rows[1].computation_outcome,
+            GseaComputationOutcome::UnavailableDirection
+        );
+        assert_eq!(rows[1].log_p_value, None);
+        let raw = rows[0].log_p_value.unwrap();
+        assert!((rows[0].log_adjusted_p.unwrap() - raw - 2.0_f64.ln()).abs() < 1e-14);
+
+        rows[0].set_log_p(-800.0);
+        adjust_results(&mut rows, Adjustment::Bh).unwrap();
+        assert_eq!(
+            rows[0].computation_outcome,
+            GseaComputationOutcome::RepresentationalUnderflow
+        );
+        assert_eq!(rows[0].log_adjusted_p, Some(-800.0 + 2.0_f64.ln()));
+        assert_eq!((rows[0].p_value, rows[0].adjusted_p), (None, None));
+        assert!(rows[0].adjusted_probability_underflow());
+        assert!(!rows[1].adjusted_probability_underflow());
+        assert_eq!(rows[1].log_adjusted_p, None);
+    }
+
+    #[test]
+    fn seeded_multilevel_rows_match_across_worker_counts() {
+        let db = fixture(
+            24,
+            &[
+                ("A", &[0, 1, 2, 3, 4, 5]),
+                ("B", &[19, 20, 21, 22, 23]),
+                ("C", &[1, 2, 3, 4]),
+                ("D", &[18, 20, 23]),
+                ("E", &[0, 23]),
+            ],
+        );
+        let (scores, ids) = ranking(24);
+        let mut options = GseaOptions {
+            method: GseaMethod::Multilevel,
+            seed: 123,
+            ..GseaOptions::default()
+        };
+        let single = gsea(&db, &scores, &ids, &options).unwrap();
+        options.threads = 4;
+        let multiple = gsea(&db, &scores, &ids, &options).unwrap();
+        assert_eq!(single.len(), 5);
+        assert!(
+            single
+                .iter()
+                .any(|row| row.status == GseaStatus::Multilevel)
+        );
+        assert_eq!(
+            serde_json::to_value(&single).unwrap(),
+            serde_json::to_value(&multiple).unwrap()
+        );
+    }
+
+    #[test]
+    fn a_fixed_diagnostic_pilot_keeps_levels_across_estimation_seeds() {
+        let db = fixture(24, &[("A", &[0, 1, 2, 3])]);
+        let (scores, ids) = ranking(24);
+        let mut options = GseaOptions {
+            weight: 0.0,
+            method: GseaMethod::Multilevel,
+            score_type: ScoreType::Positive,
+            seed: 123,
+            ..GseaOptions::default()
+        };
+        let first = diagnose_multilevel(&db, &scores, &ids, &options, Some(347)).unwrap();
+        options.seed = 124;
+        let second = diagnose_multilevel(&db, &scores, &ids, &options, Some(347)).unwrap();
+        assert!(first[0].levels > 0);
+        assert_eq!(first[0].levels, second[0].levels);
+        assert_ne!(first[0].log_p_value, second[0].log_p_value);
+        assert_eq!(first[0].inference_route, GseaInferenceRoute::Multilevel);
+    }
+
+    #[test]
+    fn skewed_set_sizes_obey_workspace_and_scoring_budgets() {
+        let size = 12_000;
+        let large: Vec<_> = (0..400).map(|index| index * 3).collect();
+        let db = fixture(size, &[("small", &[0, 1, 2, 3]), ("large", &large)]);
+        let (scores, ids) = ranking(size);
+        let mut options = GseaOptions {
+            score_type: ScoreType::Positive,
+            method: GseaMethod::Multilevel,
+            threads: 4,
+            permutations: 32,
+            max_workspace_bytes: 1 << 20,
+            ..GseaOptions::default()
+        };
+        options.multilevel.max_evaluations = 3;
+        assert!(
+            gsea(&db, &scores, &ids, &options)
+                .unwrap_err()
+                .to_string()
+                .contains("estimated GSEA null workspace")
+        );
+        options.max_workspace_bytes = 4 << 20;
+        let rows = gsea(&db, &scores, &ids, &options).unwrap();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].effective_size, 400);
+        assert_eq!(rows[1].effective_size, 4);
+        for row in rows {
+            assert_eq!(row.evaluations, 3);
+            assert_eq!(
+                row.computation_outcome,
+                GseaComputationOutcome::EvaluationBudgetExhausted
+            );
+            assert!(row.log_p_value.is_none());
+        }
     }
 }

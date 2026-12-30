@@ -32,3 +32,12 @@ jobs:
         run: target/release/examples/gsea_measure calibration
       - name: Calibrate multilevel GSEA against exact finite nulls
         run: python3 -B tools/calibrate_gsea_multilevel.py target/release/kira-enrichment --seeds 128
+      - name: Exercise held-out multilevel diagnostics and GSEA family simulations
+        run: |
+          python3 -B tools/calibrate_gsea_multilevel.py target/release/kira-enrichment --suite smoke --diagnostic-binary target/release/examples/gsea_multilevel_diagnostic
+          python3 -B tools/simulate_gsea_fdr.py target/release/kira-enrichment --suite smoke
+      - name: Run full held-out multilevel diagnostics and GSEA family simulations
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          python3 -B tools/calibrate_gsea_multilevel.py target/release/kira-enrichment --suite full --diagnostic-binary target/release/examples/gsea_multilevel_diagnostic
+          python3 -B tools/simulate_gsea_fdr.py target/release/kira-enrichment --suite full

@@ -1,0 +1,81 @@
+{
+  "adjustment": "bh",
+  "alternative": "two_sided",
+  "assay": "Gene Expression",
+  "availability": {
+    "gsea": {
+      "available": true,
+      "reason": null
+    },
+    "ora": {
+      "available": true,
+      "reason": null
+    }
+  },
+  "complete": true,
+  "counts": {
+    "adjustment_denominator": 7,
+    "attempted_tests": 8,
+    "gsea_eligible": 7,
+    "ora_eligible": 7,
+    "selected_for_display": 8,
+    "valid_tests": 7
+  },
+  "display_selection": {
+    "direction": "both",
+    "min_detected": 0.0,
+    "min_detection_difference": 0.0,
+    "min_log2_fold_change": 0.0,
+    "rank_by": "adjusted_p",
+    "top": 20
+  },
+  "eligibility_policy": {
+    "gsea": "defined_ok_p_value_and_finite_signed_statistic",
+    "ora": "defined_ok_p_value"
+  },
+  "exclusions": {
+    "gsea": {
+      "zero_variance": 1
+    },
+    "ora": {
+      "zero_variance": 1
+    }
+  },
+  "family_policy": "defined_tests",
+  "group": {
+    "kind": "group",
+    "members": [
+      {
+        "labels": [
+          "A"
+        ],
+        "size": 12
+      }
+    ]
+  },
+  "group_by": [
+    "group"
+  ],
+  "id": "c000001",
+  "kind": "pairwise",
+  "layer": "matrix.mtx",
+  "method": "welch",
+  "n_group": 12,
+  "n_reference": 12,
+  "orientation": "group_minus_reference",
+  "reference": {
+    "kind": "group",
+    "members": [
+      {
+        "labels": [
+          "B"
+        ],
+        "size": 12
+      }
+    ]
+  },
+  "scale": {
+    "kind": "raw_integer_counts"
+  },
+  "score_definition": "welch_t"
+}

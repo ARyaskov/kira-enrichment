@@ -1,0 +1,54 @@
+# Reproducing the two-repository checks
+
+Run from the enrichment repository in Bash. Use independent checkouts containing the bundle changes, Rust 1.100.1, Python 3.14 and fresh directories. The live test uses only the Python standard library. With cached Cargo dependencies, set `export CARGO_NET_OFFLINE=true` before building. For an offline run, also reuse the installed Python environment, R library and local archive described below. The production binaries need no network, Python or R installation.
+
+```bash
+SCG_DIR="$(cd "${KIRA_SCG_DIR:-../kira-scg}" && pwd)"
+(cd "$SCG_DIR" && cargo build --release --locked)
+cargo build --release --locked --examples --bins
+SCG="$SCG_DIR/target/release/kira-scg"
+ENRICH="$PWD/target/release/kira-enrichment"
+WORK="$(mktemp -d)"
+python3 -B validation/run_scg_e2e.py --scg "$SCG" --enrich "$ENRICH" --work "$WORK/live"
+python3 -B validation/run_scg_e2e.py --fixture-only --enrich "$ENRICH" --work "$WORK/fixture"
+```
+
+Set the two binary paths explicitly if using separate target directories. The live command creates synthetic MEX matrices, metadata, databases, bundles and native controls. Read `$WORK/live/run.json` for the executed commands. The pairwise bundle is under `pair/enrichment`, the integrated bundle under `integrated/enrichment`, and the method outputs under `ora`, `gsea`, `ml`, `combined`, `subset` and `global`. See the [contract and individual commands](../docs/INTEROPERABILITY_WITH_KIRA_SCG.md). The fixture check alone never executes SCG. To deliberately replace the checked-in example after reviewing a producer change, use a clean checkout and run the live command with `--regenerate --work "$WORK/regenerated"` in place of its work argument. Rerun the ordinary live test with a fresh work directory to check drift.
+
+## Independent tests
+
+Install the [pinned R and Python environments](references/README.md) once. Activate the Python environment and export `R_LIBS_USER` for subsequent commands. See that guide for the SciPy, GSEApy, PyFgsea and ORA calibration commands and optional Broad input. Run the following checks independently. The negative control must return 1 with deliberate numerical failures. The resource probe requires macOS and uses a soft descriptor limit of 32 in the probe process.
+
+```bash
+python3 -B validation/references/run.py --binary "$ENRICH" --work "$WORK/references" --strict
+python3 -B validation/references/run.py --binary "$ENRICH" --work "$WORK/negative" --strict --corrupt-expected
+(cd "$SCG_DIR" && Rscript --vanilla tests/markers_interop.R "$SCG" --base-only)
+python3 -B validation/scg_scipy.py "$SCG" "$WORK/scipy" > "$WORK/scipy.json"
+python3 -B validation/scg_resources.py "$SCG" "$WORK/resources" > "$WORK/resources.json"
+python3 -B tools/calibrate_gsea_multilevel.py "$ENRICH" --suite baseline --seeds 128 > "$WORK/baseline.json"
+DIAGNOSTIC="$PWD/target/release/examples/gsea_multilevel_diagnostic"
+for suite in smoke full; do
+  python3 -B tools/calibrate_gsea_multilevel.py "$ENRICH" --suite "$suite" \
+    --diagnostic-binary "$DIAGNOSTIC" > "$WORK/holdout-$suite.json"
+  python3 -B tools/simulate_gsea_fdr.py "$ENRICH" --suite "$suite" > "$WORK/families-$suite.json"
+done
+```
+
+The [multilevel study](../docs/GSEA_MULTILEVEL.md) defines the intervals, routes, seed ranges, simulated truth and acceptance rules. Review the actual coverage and unresolved counts even when the driver completes successfully.
+
+## Opt-in PBMC3k
+
+Use the 10x Genomics filtered hg19 MEX archive specified in SCG's analysis guide. Obtain it once if needed, or set `ARCHIVE` to a cached copy. Keep the archive, annotations and raw outputs outside both checkouts. The runner verifies the archive SHA-256 `847d6ebd9a1ec9a768f2be7e40ca42cbfe75ebeb6d76a4c24167041699dc28b5` and the pinned SCG signature and license hashes before extraction. Resource and generated file hashes are in the [recorded report](../benchmarks/pbmc3k.json).
+
+```bash
+ARCHIVE="${ARCHIVE:-$WORK/pbmc3k.tar.gz}"
+if [[ ! -f "$ARCHIVE" ]]; then
+  curl -fL https://cf.10xgenomics.com/samples/cell-exp/1.1.0/pbmc3k/pbmc3k_filtered_gene_bc_matrices.tar.gz -o "$ARCHIVE"
+fi
+python3 -B validation/pbmc3k.py --scg "$SCG" --enrich "$ENRICH" \
+  --archive "$ARCHIVE" --signatures "$SCG_DIR/signatures/human_pbmc.tsv" \
+  --license "$SCG_DIR/LICENSE" --work "$WORK/pbmc" --references
+python3 -B validation/inspect_pbmc_tails.py "$WORK/pbmc" > "$WORK/tail-audit.json"
+```
+
+The PBMC runner uses Unix wait4 to measure individual subprocesses. It writes `pbmc3k.json`, stage logs, `scg/enrichment`, `human.kenrich`, `combined`, `repeat` and one `ref-<contrast>/comparison.json` per contrast. The strict run preserves failures and exits nonzero after collecting all contrasts. Run the independent tail audit separately even after that exit. The recorded run has two failed comparisons. Omitting `--references` runs the native checks alone. See the [validation report](../docs/VALIDATION_0.2.0.md) for coverage and interpretation.

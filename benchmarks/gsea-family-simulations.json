@@ -1,0 +1,321 @@
+{
+  "adjustment": "BH",
+  "alpha": 0.05,
+  "binary_sha256": "19596562c3ce508bf6bd65c7b3486c14497a7068e1fdda7c1207ba5bbe633f9d",
+  "ground_truth": "Each null membership is marginally uniform over all ranking positions. Shared randomly placed hits induce dependence without changing the marginal competitive null. Signal sets deliberately concentrate half their members in the top or bottom ranked tail. Null sets may include signal genes by chance. Unresolved sets retain their family slots and never count as discoveries.",
+  "host_measurement": {
+    "command": "/usr/bin/time -l python3 -B tools/simulate_gsea_fdr.py target/release/kira-enrichment --suite full",
+    "maximum_rss_bytes": 30916608,
+    "wall_seconds": 131.25
+  },
+  "platform": "macOS-27.0.1-arm64-arm-64bit-Mach-O",
+  "point_estimates": "FDR is the mean per-trial false rejection count divided by max(total rejections, 1). Power includes unresolved true alternatives in the denominator. MCSE uses independent trials as the sampling unit.",
+  "scenarios": {
+    "independent_null": {
+      "alternative_terms": 0,
+      "common_null_hits": 0,
+      "data_seed_range": [
+        21127796948992,
+        21127796949119
+      ],
+      "direction": "standard",
+      "estimator_seed_range": [
+        800000,
+        800127
+      ],
+      "evaluation_budget": 2000000,
+      "methods": {
+        "multilevel": {
+          "any_discovery_trials": 8,
+          "any_discovery_wilson": [
+            0.03200692569506119,
+            0.11848791104425865
+          ],
+          "distinct_multilevel_score_evaluations": 4218171,
+          "fdr": {
+            "mcse": 0.021479481144483458,
+            "mean": 0.0625
+          },
+          "hypotheses_per_trial": 24,
+          "mean_discoveries": 0.078125,
+          "null_rejections": 10,
+          "outcomes": {
+            "estimated": 3070,
+            "unavailable_direction": 2
+          },
+          "power": null,
+          "signal_rejections": 0,
+          "trial_count": 128,
+          "unresolved": 2
+        },
+        "simple": {
+          "any_discovery_trials": 5,
+          "any_discovery_wilson": [
+            0.016798610797803704,
+            0.08818702076683686
+          ],
+          "distinct_multilevel_score_evaluations": 0,
+          "fdr": {
+            "mcse": 0.017191973290465488,
+            "mean": 0.0390625
+          },
+          "hypotheses_per_trial": 24,
+          "mean_discoveries": 0.0546875,
+          "null_rejections": 7,
+          "outcomes": {
+            "estimated": 3063,
+            "permutation_resolution": 7,
+            "unavailable_direction": 2
+          },
+          "power": null,
+          "signal_rejections": 0,
+          "trial_count": 128,
+          "unresolved": 2
+        }
+      },
+      "null_terms": 24,
+      "rank_score_ties": 0,
+      "ranking_size": 1536,
+      "sizes": [
+        16,
+        34,
+        96,
+        180
+      ],
+      "weight_exponent": 0.0
+    },
+    "mixed_tied_signed": {
+      "alternative_terms": 6,
+      "common_null_hits": 6,
+      "data_seed_range": [
+        21127796968992,
+        21127796969119
+      ],
+      "direction": "standard",
+      "estimator_seed_range": [
+        820000,
+        820127
+      ],
+      "evaluation_budget": 2000000,
+      "methods": {
+        "multilevel": {
+          "any_discovery_trials": 128,
+          "any_discovery_wilson": [
+            0.9708630437264916,
+            1
+          ],
+          "distinct_multilevel_score_evaluations": 109863439,
+          "fdr": {
+            "mcse": 0.009506203018048826,
+            "mean": 0.051004464285714285
+          },
+          "hypotheses_per_trial": 30,
+          "mean_discoveries": 4.046875,
+          "null_rejections": 34,
+          "outcomes": {
+            "estimated": 3566,
+            "level_budget_exhausted": 273,
+            "unavailable_direction": 1
+          },
+          "power": {
+            "mcse": 0.006901592965029385,
+            "mean": 0.6302083333333333
+          },
+          "signal_rejections": 484,
+          "trial_count": 128,
+          "unresolved": 274
+        },
+        "simple": {
+          "any_discovery_trials": 128,
+          "any_discovery_wilson": [
+            0.9708630437264916,
+            1
+          ],
+          "distinct_multilevel_score_evaluations": 0,
+          "fdr": {
+            "mcse": 0.007558358384629639,
+            "mean": 0.04808407738095238
+          },
+          "hypotheses_per_trial": 30,
+          "mean_discoveries": 6.28125,
+          "null_rejections": 46,
+          "outcomes": {
+            "estimated": 3151,
+            "permutation_resolution": 688,
+            "unavailable_direction": 1
+          },
+          "power": {
+            "mcse": 0.003968970976928942,
+            "mean": 0.9869791666666666
+          },
+          "signal_rejections": 758,
+          "trial_count": 128,
+          "unresolved": 1
+        }
+      },
+      "null_terms": 24,
+      "rank_score_ties": 511,
+      "ranking_size": 768,
+      "sizes": [
+        12,
+        30,
+        90,
+        205
+      ],
+      "weight_exponent": 1.0
+    },
+    "mixed_unbalanced_bounded": {
+      "alternative_terms": 6,
+      "common_null_hits": 7,
+      "data_seed_range": [
+        21127796978992,
+        21127796979119
+      ],
+      "direction": "positive",
+      "estimator_seed_range": [
+        830000,
+        830127
+      ],
+      "evaluation_budget": 900,
+      "methods": {
+        "multilevel": {
+          "any_discovery_trials": 0,
+          "any_discovery_wilson": [
+            0,
+            0.029136956273508416
+          ],
+          "distinct_multilevel_score_evaluations": 712800,
+          "fdr": {
+            "mcse": 0.0,
+            "mean": 0.0
+          },
+          "hypotheses_per_trial": 30,
+          "mean_discoveries": 0,
+          "null_rejections": 0,
+          "outcomes": {
+            "estimated": 3048,
+            "evaluation_budget_exhausted": 792
+          },
+          "power": {
+            "mcse": 0.0,
+            "mean": 0.0
+          },
+          "signal_rejections": 0,
+          "trial_count": 128,
+          "unresolved": 792
+        },
+        "simple": {
+          "any_discovery_trials": 128,
+          "any_discovery_wilson": [
+            0.9708630437264916,
+            1
+          ],
+          "distinct_multilevel_score_evaluations": 0,
+          "fdr": {
+            "mcse": 0.006664041260383226,
+            "mean": 0.031901041666666664
+          },
+          "hypotheses_per_trial": 30,
+          "mean_discoveries": 6.25,
+          "null_rejections": 32,
+          "outcomes": {
+            "estimated": 3118,
+            "permutation_resolution": 722
+          },
+          "power": {
+            "mcse": 0.0,
+            "mean": 1.0
+          },
+          "signal_rejections": 768,
+          "trial_count": 128,
+          "unresolved": 0
+        }
+      },
+      "null_terms": 24,
+      "rank_score_ties": 0,
+      "ranking_size": 768,
+      "sizes": [
+        18,
+        44,
+        110,
+        200
+      ],
+      "weight_exponent": 2.0
+    },
+    "overlapping_null_tied": {
+      "alternative_terms": 0,
+      "common_null_hits": 7,
+      "data_seed_range": [
+        21127796958992,
+        21127796959119
+      ],
+      "direction": "standard",
+      "estimator_seed_range": [
+        810000,
+        810127
+      ],
+      "evaluation_budget": 2000000,
+      "methods": {
+        "multilevel": {
+          "any_discovery_trials": 6,
+          "any_discovery_wilson": [
+            0.021657844171923776,
+            0.09849752245094322
+          ],
+          "distinct_multilevel_score_evaluations": 4748891,
+          "fdr": {
+            "mcse": 0.018756150566017486,
+            "mean": 0.046875
+          },
+          "hypotheses_per_trial": 24,
+          "mean_discoveries": 0.046875,
+          "null_rejections": 6,
+          "outcomes": {
+            "estimated": 3072
+          },
+          "power": null,
+          "signal_rejections": 0,
+          "trial_count": 128,
+          "unresolved": 0
+        },
+        "simple": {
+          "any_discovery_trials": 8,
+          "any_discovery_wilson": [
+            0.03200692569506119,
+            0.11848791104425865
+          ],
+          "distinct_multilevel_score_evaluations": 0,
+          "fdr": {
+            "mcse": 0.021479481144483458,
+            "mean": 0.0625
+          },
+          "hypotheses_per_trial": 24,
+          "mean_discoveries": 0.0625,
+          "null_rejections": 8,
+          "outcomes": {
+            "estimated": 3063,
+            "permutation_resolution": 9
+          },
+          "power": null,
+          "signal_rejections": 0,
+          "trial_count": 128,
+          "unresolved": 0
+        }
+      },
+      "null_terms": 24,
+      "rank_score_ties": 1343,
+      "ranking_size": 1536,
+      "sizes": [
+        18,
+        40,
+        94,
+        180
+      ],
+      "weight_exponent": 0.5
+    }
+  },
+  "status": "experimental_diagnostics",
+  "suite": "full",
+  "tool_version": "kira-enrichment 0.2.0",
+  "wall_seconds": 130.86797254199337
+}

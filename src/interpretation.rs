@@ -9,6 +9,7 @@ use std::fmt::Write;
 
 use serde::Serialize;
 
+use crate::gsea::GseaResult;
 use crate::{Database, Error, GeneId, OraResult, Result};
 
 /// Jaccard similarity of two sets of gene keys. Duplicate keys count once.
@@ -385,6 +386,43 @@ pub fn dotplot_svg(
 }
 
 /// Produce a self-contained HTML table and evidence summary.
+/// Write a preranked GSEA report using the stored inference diagnostics.
+pub fn write_gsea_report(
+    mut output: impl std::io::Write,
+    db: &Database<impl AsRef<[GeneId]>>,
+    rows: &[GseaResult],
+) -> Result<()> {
+    write!(
+        output,
+        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Preranked GSEA report</title></head><body><h1>Preranked GSEA report</h1><p>{} (taxon {}). {} tested terms.</p><p>Multilevel uncertainty uses an experimental natural-log delta-method standard error. Unavailable probabilities remain unresolved. A finite log probability may have an unrepresentable exponential.</p><ul><li><a href=\"results.tsv\">All tested terms</a></li><li><a href=\"significant_pathways.json\">Significant terms</a></li><li><a href=\"leading_edge.tsv\">Leading edges</a></li><li><a href=\"summary.json\">Summary</a></li></ul><table><thead><tr><th>Collection</th><th>Term</th><th>ES</th><th>NES</th><th>Adjusted log p</th><th>Inference route</th><th>Computation outcome</th><th>Uncertainty reliability</th><th>Log p standard error</th><th>Adjusted probability underflow</th></tr></thead><tbody>",
+        escape(&db.species().name),
+        db.species().taxonomy_id,
+        rows.len(),
+    )?;
+    let display = |value: Option<f64>| {
+        value.map_or_else(|| "Unavailable".to_owned(), |number| number.to_string())
+    };
+    for row in rows {
+        writeln!(
+            output,
+            "<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{:?}</td><td>{:?}</td><td>{:?}</td><td>{}</td><td>{}</td></tr>",
+            escape(&row.collection),
+            escape(&row.id),
+            row.es,
+            display(row.nes),
+            display(row.log_adjusted_p),
+            row.inference_route,
+            row.computation_outcome,
+            row.uncertainty_reliability,
+            display(row.log_monte_carlo_se),
+            row.adjusted_probability_underflow(),
+        )?;
+    }
+    output.write_all(b"</tbody></table></body></html>\n")?;
+    output.flush()?;
+    Ok(())
+}
+
 pub fn report_html(
     db: &Database<impl AsRef<[GeneId]>>,
     rows: &[OraResult<'_>],

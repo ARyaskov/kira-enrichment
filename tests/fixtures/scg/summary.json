@@ -1,9 +1,0 @@
-{
-  "n_cells": 8,
-  "n_genes": 8,
-  "contrasts": [
-    {"group": ["T cells"], "reference": null, "tested_genes": 8, "selected_markers": 3},
-    {"group": ["Myeloid", "batch 2"], "reference": ["T cells", "batch 1"], "tested_genes": 8, "selected_markers": 2},
-    {"group": ["No selected markers"], "reference": null, "tested_genes": 8, "selected_markers": 0}
-  ]
-}
