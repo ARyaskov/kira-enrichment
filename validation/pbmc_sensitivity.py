@@ -53,6 +53,9 @@ def run(binary, root, contrast, term, target, start):
     work = root / f"ref-{contrast}" / "matched_inputs"
     values = []
     outcomes = Counter()
+    strata = Counter()
+    evaluations = []
+    covered = intervals = 0
     for seed in range(start, start + 128):
         output = json.loads(subprocess.check_output([
             binary, "gsea-multilevel", "--db", root / "human.kenrich",
@@ -62,10 +65,21 @@ def run(binary, root, contrast, term, target, start):
         ]))
         row, = (r for r in output["results"] if r["id"] == term)
         outcomes[row["computation_outcome"]] += 1
+        strata[row["edge_strata"]] += 1
+        evaluations.append(row["evaluations"])
+        assert 0 <= row["evaluations"] <= 2_000_000
         if row["p_value"] is not None:
             values.append(row["p_value"])
+            if row["inference_route"] == "permutation":
+                assert row["diagnostic_log_lower"] is None and row["diagnostic_log_upper"] is None
+                continue
+            intervals += 1
+            assert row["diagnostic_log_lower"] <= row["log_p_value"] <= row["diagnostic_log_upper"]
+            covered += row["diagnostic_log_lower"] <= math.log(target) <= row["diagnostic_log_upper"]
     return dict(contrast=contrast, term=term, target=target, attempts=sum(outcomes.values()),
-                outcomes=outcomes, resolved=len(values), mean_p=mean(values),
+                outcomes=outcomes, edge_strata=strata, max_evaluations=max(evaluations),
+                diagnostic_intervals=intervals, diagnostic_covered=covered, relative_rmse=math.sqrt(mean((p / target - 1)**2 for p in values)),
+                resolved=len(values), mean_p=mean(values),
                 mcse=stdev(values) / math.sqrt(len(values)), relative_bias=mean(values) / target - 1,
                 within_factor_three=sum(target / 3 <= p <= 3 * target for p in values))
 

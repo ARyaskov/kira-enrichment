@@ -71,7 +71,8 @@ def pbmc(root):
                                       if not r["resolved"]]
             if test["comparison"] == "fgsea_multilevel":
                 targets = {"c000001": "Naive_CD4_T_cells", "c000002": "CD8_T_cells",
-                           "c000003": "FCGR3A-positive_monocytes", "c000007": "B_cells"}
+                           "c000003": "FCGR3A-positive_monocytes", "c000007": "B_cells",
+                           "c000009": "Naive_CD4_T_cells"}
                 row["audited_tail"] = [
                     select(r, "seed", "term", "native_p", "reference_p", "reference_log2err",
                            "native_log_se", "native_route", "native_outcome", "native_tail_draws",
@@ -95,6 +96,11 @@ def main():
     calibration = dict(holdouts=[holdout(read(args.work / f"holdout-{n}.json")) for n in (100000, 200000)],
                        baseline=read(args.work / "baseline.json"), families=read(args.work / "fdr.json"),
                        followup=read(args.work / "followup.json"))
+    extra = args.work / "holdout-600000.json"
+    if extra.exists():
+        calibration["holdouts"].append(holdout(read(extra)))
+    for study in calibration["holdouts"]:
+        assert study["diagnostic_binary_sha256"] == calibration["followup"]["diagnostic_sha256"]
     checks = {name: pbmc(args.work / name) for name in ("pbmc", "pbmc-precise")}
     a, b = checks.values()
     digest = a["binary_sha256"]["kira-enrichment"]
@@ -108,6 +114,13 @@ def main():
     assert a["settings"]["fgsea_multilevel_seeds"] == b["settings"]["fgsea_multilevel_seeds"]
     assert {k: v["rank_sha256"] for k, v in a["contrasts"].items()} == {
         k: v["rank_sha256"] for k, v in b["contrasts"].items()}
+    bounds = args.work / "gate-bounds.json"
+    if bounds.exists():
+        checks["deterministic_bounds"] = read(bounds)
+        for case in checks["deterministic_bounds"]["cases"]:
+            rows = a["contrasts"][case["contrast"]]["fgsea_multilevel"]["audited_tail"]
+            assert {str(r["seed"]): r["reference_p"] for r in rows} == case["reference"]
+            assert all(r["native_p"] == case["native"] and r["term"] == case["term"] for r in rows)
     checks["sensitivity"] = [read(args.work / f"sensitivity-{n}.json") for n in (400000, 500000)]
     for report in checks["sensitivity"]:
         assert report["binary_sha256"] == a["binary_sha256"]["kira-enrichment"]

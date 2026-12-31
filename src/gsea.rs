@@ -24,8 +24,8 @@ pub enum ScoreType {
     Negative,
 }
 
-/// Multilevel uses an independent adaptive pilot and fixed-level sequential
-/// Monte Carlo replicates. Results carry a separate status and uncertainty.
+/// Multilevel uses an independent adaptive pilot and either edge strata or
+/// fixed-level sequential Monte Carlo replicates. Results carry a separate status and uncertainty.
 #[derive(Clone, Debug)]
 pub struct GseaOptions {
     pub min_size: usize,
@@ -68,7 +68,7 @@ pub struct MultilevelOptions {
     pub particles: usize,
     /// Number of independent fixed-level replicates.
     pub replicates: usize,
-    /// Symmetric single-gene swaps per particle at each level.
+    /// Swaps per particle per level or independent samples per particle per stratum.
     pub moves: usize,
     pub max_levels: usize,
     /// Bound on scoring evaluations per tested gene set.
@@ -189,6 +189,15 @@ pub struct GseaResult {
     pub extreme_samples: usize,
     /// Exceedances in the independent adaptive screen, absent for forced and simple runs.
     pub screen_extreme_samples: Option<usize>,
+    /// Sample mean and variance of finite log replicates for the modified Cox interval.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replicate_log_moments: Option<[f64; 2]>,
+    /// Independent auxiliary draw for randomized binomial inversion.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub diagnostic_uniform: Option<f64>,
+    /// Number of disjoint edge strata, zero for ordinary particle splitting.
+    #[serde(default)]
+    pub edge_strata: usize,
     /// Experimental two-sided 95% Monte Carlo diagnostics on the natural log scale.
     pub diagnostic_log_lower: Option<f64>,
     pub diagnostic_log_upper: Option<f64>,
@@ -219,8 +228,12 @@ impl GseaResult {
     /// Experimental interval for the raw probability, conditional on a completed run.
     pub fn diagnostic_interval_method(&self) -> Option<&'static str> {
         self.diagnostic_log_lower.map(|_| {
-            if self.levels == 0 {
+            if self.diagnostic_uniform.is_some() {
+                "randomized_conditional_binomial"
+            } else if self.levels == 0 {
                 "wilson"
+            } else if self.replicate_log_moments.is_some() {
+                "replicate_modified_cox_t"
             } else {
                 "replicate_jackknife_log_t"
             }
@@ -543,6 +556,9 @@ fn gsea_impl(
             tail_samples: 0,
             extreme_samples: 0,
             screen_extreme_samples: None,
+            replicate_log_moments: None,
+            diagnostic_uniform: None,
+            edge_strata: 0,
             diagnostic_log_lower: None,
             diagnostic_log_upper: None,
             monte_carlo_se: None,
@@ -802,6 +818,9 @@ fn infer_groups(
                         options.multilevel,
                     )
                 });
+                result.edge_strata = estimate.strata;
+                result.replicate_log_moments = estimate.moments;
+                result.diagnostic_uniform = estimate.uniform;
                 result.levels = estimate.levels;
                 result.evaluations = estimate.evaluations;
                 result.multilevel_replicates_completed = estimate.replicates_completed;
@@ -1484,7 +1503,162 @@ fn complement_position(hits: &[usize], missing_rank: usize) -> usize {
     missing_rank + lower
 }
 
+/// A subset whose oriented peak reaches t > 1/2 must have at least
+/// one hit in the first k + floor((1-t)(n-k)) oriented positions.
+/// If j hits are in that window, every other hit has normalized
+/// weight at most (1-t). The total weight is at most j/t in global
+/// units, since each hit in the window weighs at most one.
+struct EdgeStratum {
+    edge: std::ops::Range<usize>,
+    light: std::ops::Range<usize>,
+    early: usize,
+    mass: f64,
+}
+
+fn combinations(n: usize, k: usize) -> f64 {
+    if k > n {
+        return 0.;
+    }
+    (0..k).fold(1., |c, i| c * (n - i) as f64 / (i + 1) as f64)
+}
+
+impl Splitting<'_> {
+    fn strata(&self, target: f64) -> Vec<EdgeStratum> {
+        let n = self.ranking.genes.len();
+        let k = self.size;
+        // Pad outwards by a full inference grid unit, including roundoff
+        // in both the oriented walk and its reversal for k <= 3.
+        let t = target - 2f64.powi(-42);
+        if self.score_type != ScoreType::Standard
+            || !(2..=3).contains(&k)
+            || self.ranking.exponent == 0.
+            || t <= 0.5
+            || n - k <= self.options.particles
+        {
+            return Vec::new();
+        }
+        let width = k + ((1. - t) * (n - k) as f64).floor() as usize;
+        if width > n / self.options.moves || width > n / 2 {
+            return Vec::new();
+        }
+        let edge = if self.sign > 0. {
+            0..width
+        } else {
+            n - width..n
+        };
+        let zero = self.ranking.genes.partition_point(|&(_, x)| x > 0.);
+        let w = &self.ranking.weights;
+        let mut strata = Vec::new();
+        for early in 1..=k {
+            let limit = early as f64 * (1. - t) / t;
+            let lo = w[..zero].partition_point(|&x| x > limit);
+            let hi = zero + w[zero..].partition_point(|&x| x <= limit);
+            let light = if self.sign > 0. {
+                lo.max(width)..hi
+            } else {
+                lo..hi.min(n - width)
+            };
+            let mass = combinations(width, early) * combinations(light.len(), k - early)
+                / combinations(n, k);
+            if mass > 0. {
+                strata.push(EdgeStratum {
+                    edge: edge.clone(),
+                    light,
+                    early,
+                    mass,
+                });
+            }
+        }
+        strata
+    }
+
+    fn stratum_hits(
+        &mut self,
+        stratum: &EdgeStratum,
+        target: f64,
+        rng: &mut Rng,
+    ) -> std::result::Result<usize, GseaComputationOutcome> {
+        let mut hits = Vec::with_capacity(self.size);
+        let mut extreme = 0;
+        let m = self.options.particles * self.options.moves;
+        for _ in 0..m {
+            hits.clear();
+            for (range, count) in [
+                (&stratum.edge, stratum.early),
+                (&stratum.light, self.size - stratum.early),
+            ] {
+                if count > 0 {
+                    hits.extend(
+                        self.sampler
+                            .sample(range.len(), count, rng)
+                            .iter()
+                            .map(|&i| range.start + i),
+                    );
+                }
+            }
+            if self.sign < 0. {
+                hits.sort_unstable();
+            }
+            extreme += usize::from(self.evaluate(&hits)? >= target);
+        }
+        Ok(extreme)
+    }
+
+    // A wide band of small weights can make a stratum almost entirely
+    // misses. Check efficiency on a separate pilot, never on the estimates.
+    fn screened_strata(&mut self, target: f64, seed: u64) -> Vec<EdgeStratum> {
+        let strata = self.strata(target);
+        let m = self.options.particles * self.options.moves;
+        let minimum_work =
+            m.saturating_mul(strata.len() + (strata.len() + 1) * self.options.replicates);
+        if minimum_work > self.options.max_evaluations || m < SCREEN_MIN_EXCEEDANCES {
+            return Vec::new();
+        }
+        let mut rng = Rng(mix(seed ^ 0x5354_5241_5441_5049));
+        for stratum in &strata {
+            if !matches!(self.stratum_hits(stratum,target,&mut rng), Ok(hits) if hits>=SCREEN_MIN_EXCEEDANCES)
+            {
+                return Vec::new();
+            }
+        }
+        strata
+    }
+
+    fn stratified(
+        &mut self,
+        strata: &[EdgeStratum],
+        target: f64,
+        rng: &mut Rng,
+    ) -> std::result::Result<f64, GseaComputationOutcome> {
+        // The number of proposals to obtain m eligible signs has mean
+        // m/P(sign). Multiply by an independent estimate of the numerator.
+        let m = self.options.particles * self.options.moves;
+        let mut eligible = 0;
+        let start = self.evaluations;
+        while eligible < m {
+            self.count()?;
+            let hits = self
+                .sampler
+                .sample(self.ranking.genes.len(), self.size, rng);
+            let score = self
+                .ranking
+                .inference_score(self.ranking.score(hits, self.score_type).es);
+            eligible += usize::from(self.sign * score > 0.);
+        }
+        let inverse = (self.evaluations - start) as f64 / m as f64;
+        let mut numerator = 0.;
+        for stratum in strata {
+            let extreme = self.stratum_hits(stratum, target, rng)?;
+            numerator += stratum.mass * extreme as f64 / m as f64;
+        }
+        Ok((inverse * numerator).ln())
+    }
+}
+
 struct MultilevelEstimate {
+    strata: usize,
+    moments: Option<[f64; 2]>,
+    uniform: Option<f64>,
     status: GseaStatus,
     outcome: GseaComputationOutcome,
     levels: usize,
@@ -1496,19 +1670,53 @@ struct MultilevelEstimate {
     bounds: Option<(f64, f64)>,
 }
 
-fn wilson_log_bounds(p: f64, n: f64) -> (f64, f64) {
-    let z = 1.959963984540054;
-    let center = p + z * z / (2. * n);
-    let half = z * ((p * (1. - p) + z * z / (4. * n)) / n).sqrt();
-    let scale = 1. + z * z / n;
-    (
-        ((center - half) / scale).ln(),
-        if p == 1. {
-            0.
-        } else {
-            ((center + half) / scale).ln().min(0.)
-        },
-    )
+// Invert the randomized probability integral transform on the lattice.
+// Normalize masses relative to the observed count to avoid factorials.
+// The reporting rule requires relative SE <= 1/2, or X >= ceil(4n/(n+4)).
+fn binomial_log_bounds(k: usize, n: usize, u: f64) -> (f64, f64) {
+    let minimum = (4 * n).div_ceil(n + 4);
+    let quantile = |alpha: f64| {
+        let (mut left, mut right) = (0., 1.);
+        for _ in 0..56 {
+            let p = (left + right) / 2.;
+            let odds = p / (1. - p);
+            let mut below = 0.;
+            let mut above = 0.;
+            let mut mass = 1.;
+            for i in (minimum..k).rev() {
+                mass *= (i + 1) as f64 / ((n - i) as f64 * odds);
+                below += mass;
+                if !below.is_finite() || mass <= f64::EPSILON * below {
+                    break;
+                }
+            }
+            mass = 1.;
+            for i in k..n {
+                mass *= (n - i) as f64 * odds / (i + 1) as f64;
+                above += mass;
+                if !above.is_finite() || mass <= f64::EPSILON * above {
+                    break;
+                }
+            }
+            if (1. - alpha) * below + u > alpha * (1. + above) {
+                left = p;
+            } else {
+                right = p;
+            }
+        }
+        (left + right) / 2.
+    };
+    // Include the point estimate even at the endpoints of the support.
+    let p = k as f64 / n as f64;
+    let lower = if k == minimum && u <= 0.975 {
+        // The conditional limit is zero. Keep the log serializable and
+        // include every strictly positive representable probability.
+        f64::from_bits(1)
+    } else {
+        quantile(0.975).min(p)
+    };
+    let upper = quantile(0.025).max(p);
+    (lower.min(1f64.next_down()).ln(), upper.ln())
 }
 
 // With t = sqrt(df) tan(theta), the Student density is proportional
@@ -1552,6 +1760,9 @@ fn multilevel(
     options: MultilevelOptions,
 ) -> MultilevelEstimate {
     let mut estimate = MultilevelEstimate {
+        strata: 0,
+        moments: None,
+        uniform: None,
         status: GseaStatus::MultilevelBudget,
         outcome: GseaComputationOutcome::ParticleMembershipBudgetExhausted,
         levels: 0,
@@ -1577,25 +1788,33 @@ fn multilevel(
     // Pilot and estimation use distinct streams. With the pilot thresholds
     // fixed, unbiased systematic resampling and conditional invariant mutations give
     // a sequential Monte Carlo estimate of the sign-conditional event mass.
-    let levels = match model.pilot(target, &mut Rng(mix(seeds.pilot ^ 0x348d_02e0_aa89_198f))) {
-        Ok(levels) => levels,
-        Err(outcome) => {
-            estimate.evaluations = model.evaluations;
-            estimate.outcome = outcome;
-            if outcome == GseaComputationOutcome::PilotStalled {
-                estimate.status = GseaStatus::MultilevelPilotStalled;
+    let strata = model.screened_strata(target, seeds.pilot);
+    estimate.strata = strata.len();
+    let levels = if strata.is_empty() {
+        match model.pilot(target, &mut Rng(mix(seeds.pilot ^ 0x348d_02e0_aa89_198f))) {
+            Ok(levels) => levels,
+            Err(outcome) => {
+                estimate.evaluations = model.evaluations;
+                estimate.outcome = outcome;
+                if outcome == GseaComputationOutcome::PilotStalled {
+                    estimate.status = GseaStatus::MultilevelPilotStalled;
+                }
+                return estimate;
             }
-            return estimate;
         }
+    } else {
+        Vec::new()
     };
-    estimate.levels = levels.len();
+    estimate.levels = levels.len() + usize::from(!strata.is_empty());
     let mut replicates = Vec::with_capacity(options.replicates);
     let mut direct_hits = 0;
     for replicate in 0..options.replicates {
         let mut rng = Rng(mix(seeds.estimation
             ^ 0xf0c3_0d80_0b57_bdc9
             ^ replicate as u64));
-        let sample = if levels.is_empty() {
+        let sample = if !strata.is_empty() {
+            model.stratified(&strata, target, &mut rng)
+        } else if levels.is_empty() {
             model.population(&mut rng).map(|population| {
                 let hits = population.iter().filter(|p| p.score >= target).count();
                 direct_hits += hits;
@@ -1620,7 +1839,7 @@ fn multilevel(
     estimate.evaluations = model.evaluations;
     estimate.status = GseaStatus::MultilevelUncertain;
     estimate.outcome = GseaComputationOutcome::InsufficientTailDraws;
-    if levels.is_empty() {
+    if estimate.levels == 0 {
         // Conditional on the independent pilot there was no resampling.
         // The estimation particles are iid even across population boundaries.
         let n = (options.particles * options.replicates) as f64;
@@ -1634,7 +1853,11 @@ fn multilevel(
             estimate.outcome = GseaComputationOutcome::InsufficientPrecision;
             return estimate;
         }
-        estimate.bounds = Some(wilson_log_bounds(p, n));
+        // Independent of both the pilot and the replicate streams.
+        let u =
+            ((mix(seeds.estimation ^ 0x4249_4e4f_4d49_414c) >> 12) as f64 + 0.5) * 2f64.powi(-52);
+        estimate.uniform = Some(u);
+        estimate.bounds = Some(binomial_log_bounds(direct_hits, n as usize, u));
         estimate.log_p = Some(p.ln());
         estimate.status = GseaStatus::Multilevel;
         estimate.outcome = GseaComputationOutcome::Estimated;
@@ -1659,6 +1882,22 @@ fn multilevel(
         estimate.outcome = GseaComputationOutcome::Estimated;
         let log_p = (largest + average.ln()).min(0.0);
         estimate.log_p = Some(log_p);
+        if estimate.replicates_nonzero == options.replicates {
+            // Positive products of survival fractions are approximately
+            // lognormal. Estimate log E[P] by mu + sigma^2/2 and include
+            // the variance of the sample variance in its standard error.
+            let mu = replicates.iter().sum::<f64>() / count;
+            let s2 = replicates.iter().map(|x| (x - mu).powi(2)).sum::<f64>() / (count - 1.);
+            estimate.moments = Some([mu, s2]);
+            let center = mu + 0.5 * s2;
+            let radius =
+                t975(options.replicates - 1) * (s2 / count + s2 * s2 / (2. * (count - 1.))).sqrt();
+            estimate.bounds = Some((
+                (center - radius).min(log_p),
+                (center + radius).max(log_p).min(0.),
+            ));
+            return estimate;
+        }
         // Jackknife the log of the arithmetic mean at the independent
         // replicate level. Extinct replicates remain in every applicable sum.
         let omitted: Vec<_> = replicates
@@ -2195,6 +2434,180 @@ mod tests {
     }
 
     #[test]
+    fn randomized_binomial_limits_match_conditional_r_inversion() {
+        // Independently inverted pbinom and dbinom, including the reporting
+        // threshold for n=16 and the maximum supported population size.
+        for (n, k, u, lo, hi) in [
+            (16, 5, 0.4, 0.01688586692718059, 0.5501014384419282),
+            (1024, 1020, 0.75, 0.9909863926180954, 0.99885874508589),
+            (2048, 999, 0.125, 0.4659897718559672, 0.5092650239620482),
+            (
+                1_000_000,
+                999_997,
+                0.75,
+                0.9999922467457075,
+                0.9999993212313952,
+            ),
+            (1024, 1024, 0.25, 0.9966840282005407, 1.),
+        ] {
+            let bounds = binomial_log_bounds(k, n, u);
+            assert!((bounds.0.exp() - lo).abs() < 1e-12);
+            assert!((bounds.1.exp() - hi).abs() < 1e-12);
+        }
+        for k in 4..=16 {
+            for u in [0.001, 0.5, 0.999] {
+                let (lo, hi) = binomial_log_bounds(k, 16, u);
+                let p = (k as f64 / 16.).ln();
+                assert!(lo.is_finite() && lo < hi && lo <= p && p <= hi && hi <= 0.);
+            }
+        }
+    }
+
+    #[test]
+    fn edge_strata_cover_each_extreme_once_and_have_correct_mass() {
+        let n = 14;
+        let (mut scores, ids) = ranking(n);
+        for item in &mut scores[6..9] {
+            item.1 = 0.;
+        }
+        for exponent in [0.5, 1., 2., 12.] {
+            let ranked = Ranking::new(n, &scores, &ids, exponent).unwrap();
+            for size in [2, 3] {
+                for sign in [1., -1.] {
+                    let model = Splitting {
+                        ranking: &ranked,
+                        size,
+                        sign,
+                        score_type: ScoreType::Standard,
+                        options: MultilevelOptions {
+                            particles: 8,
+                            moves: 2,
+                            ..Default::default()
+                        },
+                        evaluations: 0,
+                        sampler: Sampler::default(),
+                    };
+                    for threshold in [0.7, 0.875, 1.] {
+                        let strata = model.strata(threshold);
+                        assert!(!strata.is_empty());
+                        let mut counts = vec![0; strata.len()];
+                        let mut subsets = 0;
+                        for mask in 0u32..1 << n {
+                            if mask.count_ones() as usize != size {
+                                continue;
+                            }
+                            subsets += 1;
+                            let hits: Vec<_> =
+                                (0..n).filter(|pos| mask & (1 << pos) != 0).collect();
+                            let (high, low) = full_running_sum(&scores, &hits, exponent);
+                            let extreme =
+                                ranked.inference_score(if sign > 0. { high } else { -low })
+                                    >= threshold;
+                            let mut included = 0;
+                            for (s, count) in strata.iter().zip(&mut counts) {
+                                if hits.iter().filter(|i| s.edge.contains(i)).count() == s.early
+                                    && hits.iter().filter(|i| s.light.contains(i)).count()
+                                        == size - s.early
+                                {
+                                    *count += 1;
+                                    included += 1;
+                                }
+                            }
+                            assert!(included <= 1);
+                            if extreme {
+                                assert_eq!(included, 1);
+                            }
+                        }
+                        for (s, count) in strata.iter().zip(counts) {
+                            assert!((s.mass - count as f64 / subsets as f64).abs() < 1e-14);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn sparse_stratum_falls_back_without_reusing_the_pilot() {
+        // The last rank makes every other global weight small. Two
+        // equal positive weights still contribute one half each.
+        let n = 256;
+        let (mut scores, ids) = ranking(n);
+        for (_, x) in &mut scores {
+            *x = 1.;
+        }
+        scores[n - 1].1 = -1e20;
+        let ranked = Ranking::new(n, &scores, &ids, 1.).unwrap();
+        let mut model = Splitting {
+            ranking: &ranked,
+            size: 2,
+            sign: 1.,
+            score_type: ScoreType::Standard,
+            options: MultilevelOptions::default(),
+            evaluations: 0,
+            sampler: Sampler::default(),
+        };
+        assert_eq!(model.strata(1.).len(), 2);
+        assert!(model.screened_strata(1., 123).is_empty());
+        assert_eq!(
+            model.evaluations,
+            model.options.particles * model.options.moves
+        );
+    }
+
+    #[test]
+    fn stratified_public_tail_respects_sign_conditioning_and_hard_budget() {
+        let n = 256;
+        let (scores, ids) = ranking(n);
+        let db = fixture(n, &[("pair", &[0, 1]), ("triple", &[n - 3, n - 2, n - 1])]);
+        let mut options = GseaOptions {
+            method: GseaMethod::Multilevel,
+            seed: 42,
+            ..Default::default()
+        };
+        let rows = gsea(&db, &scores, &ids, &options).unwrap();
+        let pair = rows.iter().find(|r| r.id == "pair").unwrap();
+        let mut eligible = 0;
+        let mut extreme = 0;
+        for i in 0..n {
+            for j in i + 1..n {
+                let (high, low) = full_running_sum(&scores, &[i, j], 1.);
+                eligible += usize::from(high + low > 1e-12);
+                extreme += usize::from(high >= 1. - 1e-12);
+            }
+        }
+        assert_eq!(extreme, 2);
+        let exact = extreme as f64 / eligible as f64;
+        assert!((pair.p_value.unwrap() / exact - 1.).abs() < 0.05);
+        assert_eq!(
+            pair.diagnostic_interval_method(),
+            Some("replicate_modified_cox_t")
+        );
+        let mut saved = serde_json::to_value(pair).unwrap();
+        for field in ["replicate_log_moments", "diagnostic_uniform", "edge_strata"] {
+            saved.as_object_mut().unwrap().remove(field);
+        }
+        let legacy: GseaResult = serde_json::from_value(saved).unwrap();
+        assert_eq!(
+            legacy.diagnostic_interval_method(),
+            Some("replicate_jackknife_log_t")
+        );
+        for row in rows {
+            assert!(row.edge_strata > 0 && row.evaluations <= options.multilevel.max_evaluations);
+            assert_eq!(row.status, GseaStatus::Multilevel);
+        }
+        options.multilevel.max_evaluations = 17;
+        for row in gsea(&db, &scores, &ids, &options).unwrap() {
+            assert_eq!(row.evaluations, 17);
+            assert_eq!(
+                row.computation_outcome,
+                GseaComputationOutcome::EvaluationBudgetExhausted
+            );
+            assert!(row.p_value.is_none() && row.diagnostic_log_lower.is_none());
+        }
+    }
+
+    #[test]
     fn critical_values_match_independent_r_quantiles() {
         for (df, expected) in [
             (1, 12.7062047361747),
@@ -2205,7 +2618,7 @@ mod tests {
         ] {
             assert!((t975(df) - expected).abs() < 1e-10);
         }
-        let (lo, hi) = wilson_log_bounds(1., 1024.);
+        let (lo, hi) = binomial_log_bounds(1024, 1024, 0.5);
         assert!(lo < 0. && hi == 0.);
     }
     #[test]
@@ -2240,7 +2653,7 @@ mod tests {
                 assert_eq!(row.es.abs(), 1.);
                 assert_eq!(
                     row.diagnostic_interval_method(),
-                    Some("replicate_jackknife_log_t")
+                    Some("replicate_modified_cox_t")
                 );
                 total += row.p_value.unwrap();
             }

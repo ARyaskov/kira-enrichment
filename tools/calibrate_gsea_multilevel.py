@@ -187,6 +187,48 @@ def finite(row, key):
     return value
 
 
+def check_binomial_bounds(probability, count, row):
+    """Check endpoints using absolute binomial masses, independent of Rust's relative sums."""
+    hits = round(probability * count)
+    assert math.isclose(hits / count, probability, abs_tol=1e-15, rel_tol=0)
+    u = row["diagnostic_uniform"]
+    assert 0 < u < 1
+    # Find the reporting boundary directly from the relative SE criterion.
+    first = next(k for k in range(1, count + 1) if math.sqrt((1 - k / count) / k) <= .5)
+    assert first <= hits
+    for column, tail in (("diagnostic_log_lower", .025), ("diagnostic_log_upper", .975)):
+        p = math.exp(row[column])
+        if hits == first and column == "diagnostic_log_lower" and u <= .975:
+            assert p == math.nextafter(0., 1.)
+            continue
+        if p == 1:
+            assert hits == count and column == "diagnostic_log_upper"
+            continue
+        def mass(i):
+            return math.exp(math.log(math.comb(count, i)) + i * math.log(p)
+                            + (count - i) * math.log1p(-p))
+        kept = 1 - math.fsum(mass(i) for i in range(first))
+        at = mass(hits)
+        above = []
+        term = at
+        for i in range(hits, count):
+            term *= (count - i) * p / ((i + 1) * (1 - p))
+            above.append(term)
+        upper_mass = math.fsum(above)
+        if kept < .5:
+            kept = upper_mass + math.fsum(mass(i) for i in range(first, hits + 1))
+        survival = (upper_mass + (1 - u) * at) / kept
+        if hits == count and u >= .975:
+            assert column == "diagnostic_log_lower" and p == math.nextafter(1., 0.)
+        elif math.isclose(p, probability, abs_tol=1e-15, rel_tol=0):
+            if column == "diagnostic_log_upper":
+                assert survival >= tail - 1e-12
+            else:
+                assert survival <= tail + 1e-12
+        else:
+            assert math.isclose(survival, tail, abs_tol=1e-12, rel_tol=0), (row, survival)
+
+
 def validate_row(study, reference, row):
     assert math.isclose(row["es"], reference["exact_score"], rel_tol=0, abs_tol=1e-12), (study.name, row)
     assert row["tied_adjacent_ranks"] == len(study.ranks) - len(set(study.ranks)), (study.name, row)
@@ -208,9 +250,20 @@ def validate_row(study, reference, row):
         if row["levels"] == 0:
             assert row["uncertainty_reliability"] == "binomial_diagnostic"
             count = 128 * row["multilevel_replicates_completed"]
-            expected = wilson(round(probability * count), count)
-            assert all(math.isclose(math.exp(x), y, abs_tol=1e-12, rel_tol=0)
-                       for x, y in zip((lo, hi), expected))
+            check_binomial_bounds(probability, count, row)
+        elif row["multilevel_replicates_nonzero"] == row["multilevel_replicates_completed"]:
+            n = row["multilevel_replicates_completed"]
+            if "replicate_log_moments" in row:
+                avg, variance = row["replicate_log_moments"]
+            else:
+                assert row["diagnostic_interval_method"] == "replicate_modified_cox_t"
+                avg, variance = row["replicate_log_mean"], row["replicate_log_variance"]
+            assert variance > 0 and avg <= row["log_p_value"] + 1e-12
+            center = avg + variance / 2
+            radius = t_critical_95(n) * math.hypot(math.sqrt(variance / n),
+                                                   variance / math.sqrt(2 * (n - 1)))
+            assert abs(lo - min(center - radius, row["log_p_value"])) <= 1e-12
+            assert abs(hi - min(0, max(center + radius, row["log_p_value"]))) <= 1e-12
         assert row["evaluations"] > 0, row
     elif row["status"] not in ("simple", "permutation_resolution_limit"):
         assert probability is None, row

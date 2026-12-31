@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Independently count and sample the two size-three PBMC3k GSEA tails."""
+"""Independently count and sample the audited size-three PBMC3k GSEA tails."""
 
 import argparse
 from bisect import bisect_right
@@ -19,6 +19,7 @@ import numpy as np
 CASES = (
     ("c000001", "Naive_CD4_T_cells", "negative"),
     ("c000002", "CD8_T_cells", "positive"),
+    ("c000009", "Naive_CD4_T_cells", "positive"),
 )
 TOLERANCE = 32 * np.finfo(np.float64).eps
 

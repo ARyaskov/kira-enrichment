@@ -1,5 +1,7 @@
 # Multilevel GSEA revalidation
 
+This historical study predates edge stratification. See [the latest independent validation](GSEA_TAIL_BOUNDS.md) for current results.
+
 The standard-budget PBMC3k comparison and the nominal interval gate both fail. Simple inference remains the default. The [estimator description](GSEA_MULTILEVEL.md) explains the changes. The [initial validation](VALIDATION_0.2.0.md) and its measurements remain available. [Reproduction commands](../validation/README.md) cover both budgets, the independent tail oracles and the exact calibration runs.
 
 ## Two initial discrepancies
