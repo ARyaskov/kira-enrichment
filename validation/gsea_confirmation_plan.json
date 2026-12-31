@@ -1,0 +1,7 @@
+{
+  "discovery_sha256": "1150a9388ee73ac80e08e7b2cd01e51b45b2acdc07cc90193c46fceb4754fd4e",
+  "replication_starts": [3000000, 4000000],
+  "replication_count": 8192,
+  "method": "For positive splitting products and n >= 3 use L = cuts + 1, K = (2 + 1/expm1(-mean/L))/L, h = 2 + 1/(n-1). Replace each conditional lognormal offset d by d - K*(variance/n + h*d*d)/6. Retain the original pair if K*h*d_upper >= 3 (loss of monotonicity). Preserve probability and point clipping.",
+  "comparison": "Repeat all discovery tests unchanged on both new blocks. Recover uncorrected decisions from the independent conditional CDF at truth and check corrected endpoints independently. Average the six signed misses (above minus below) within each seed before taking a paired t interval across seeds. Report total coverage and directional errors before and after, both blocks and combined. Check whether the original excess of above misses replicates and the reduction excludes zero at 95% with smaller absolute imbalance. Report all setting-level failures separately. Do not change any gate."
+}

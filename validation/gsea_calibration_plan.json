@@ -1,0 +1,21 @@
+{
+  "baseline": "d5cce3655e23e2496b4295acfaa80b2298b29669743878356b5d4114b0692760",
+  "reference": "benchmarks/gsea-conditional-intervals.json",
+  "original_starts": [100000, 200000, 600000, 700000],
+  "original_count": 128,
+  "followup": [300000, 2048],
+  "directions": [900000, 4096],
+  "replication_starts": [1000000, 2000000],
+  "replication_count": 8192,
+  "cases": [
+    ["positive_skew", ["Top"], 8, false],
+    ["positive_skew", ["Top"], 8, true],
+    ["quadratic_weight_negative", ["BottomFour"], 16, false],
+    ["square_root_weight_positive", ["TopThree"], 16, false],
+    ["unweighted_positive", ["TopThree"], 8, true],
+    ["weighted_signed_tied_ranks", ["DiscreteTieA", "DiscreteTieB"], 16, false]
+  ],
+  "gate": "Keep the original 90% to 99% and 95% Wilson inclusion per eligible row. Report both new batches separately and preserve every original failure.",
+  "diagnostic": "For each distinct setting combine only the two fresh blocks. Use exact two-sided binomial tests for coverage 0.95, lower and upper misses 0.025 each. Test relative mean bias against zero with a two-sided large-sample t statistic. Report raw tests and Holm across all four outcomes and six settings at 0.05. Check signs separately in both blocks. Do not count shared estimates twice. No adjustment changes any gate.",
+  "controls": "Use 128-seed subblocks to check the frequency of gate failures. Re-run all original gates. Compare fixed and varying pilots on paired seeds. Record counts, uncertainty, widths, resolution and point drift. Investigate reproducible departures without tuning the confidence level, seed, or thresholds."
+}

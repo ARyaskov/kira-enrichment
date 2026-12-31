@@ -1,5 +1,7 @@
 # Conditional interval calibration
 
+This report preserves the unadjusted conditional baseline. The [subsequent calibration audit](GSEA_CALIBRATION_AUDIT.md) compares it with the skew adjustment on the same draws and on fresh streams.
+
 **The strict calibration gate remains open.** The conditional interval passed 230 of 234 checks on the three previously exercised ranges, compared with 229 for the modified Cox interval. Two ranges passed every check. The separate 2,048-seed study still passed seven of eight. A new 128-seed range passed 75 of 78. An additional 4,096-seed check of each missed setting passed seven of seven. No later result replaces an earlier failure.
 
 The [paired data](../benchmarks/gsea-conditional-intervals.json) include both methods, resolution, evaluation counts, bias, RMSE, interval widths, Wilson limits and the complete failed lists. See [reproduction](../validation/README.md#paired-interval-calibration) and the [previous baseline at c87f422](GSEA_TAIL_BOUNDS.md). The three documented PBMC3k discrepancies with fgsea remain open. This study changes uncertainty reporting only and did not rerun those comparisons.

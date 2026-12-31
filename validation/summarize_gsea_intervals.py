@@ -105,6 +105,9 @@ def summarize(work):
     expected = {(s, t, 16 if r == "isolated_more_replicates" else 8, r == "isolated_fixed_pilot")
                 for suite in suites for s, r, t in suite["route_specific_gate"]["failed"]}
     expected.update((c["study"], c["term"], c["replicates"], c["fixed"]) for c in failed)
+    archive = read(REFERENCE.with_name("gsea-conditional-intervals.json"))
+    expected.update((c["study"], c["term"], c["replicates"], c["fixed"])
+                    for c in archive["directions"]["cases"])
     directions = read(work / "directions.json")
     assert directions["start_seed"] == 900000 and directions["count"] == 4096
     assert directions["binary_sha256"] == follow["binary_sha256"]

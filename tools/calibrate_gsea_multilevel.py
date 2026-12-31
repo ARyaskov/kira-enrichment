@@ -241,36 +241,68 @@ def cosine_rule(order):
 
 
 COSINE_RULE = tuple(cosine_rule(64))
+FINE_RULE = tuple(cosine_rule(256))
 
 
 def conditional_probability(n, variance, shift):
     """Independent angle integration from the positive diagonal."""
     z = math.sqrt(n) * shift
     length = math.hypot(z, math.sqrt((n - 1) * variance))
-    angle = math.acos(-z / length)
+    if n == 3:
+        gap = 2 * variance / (length + z) if z > 0 else length - z
+        return 1 - math.expm1(-math.sqrt(n) * gap / 2) / math.expm1(-math.sqrt(n) * length)
+    angle = math.atan2(math.sqrt((n - 1) * variance), -z)
     tilt = math.sqrt(n) * length / 2
+    rule = FINE_RULE if n > 16 or tilt > 40 else COSINE_RULE
 
     def integrate(start, stop):
         width = stop - start
         return width * math.fsum(
             weight * math.sin(x)**(n - 2) * math.exp(-tilt * (1 + math.cos(x)))
-            for t, weight in COSINE_RULE for x in (start + t * width,)
+            for t, weight in rule for x in (start + t * width,)
         )
 
     a = integrate(0, angle)
     return a / (a + integrate(angle, math.pi))
 
 
-def check_conditional_bounds(row, n, avg, variance):
+def skew_adjusted(row):
+    if "replicate_log_moments" in row:
+        return row.get("product_skew_adjusted", False)
+    return row["diagnostic_interval_method"] == "replicate_skew_adjusted_lognormal"
+
+
+def check_conditional_bounds(row, n, avg, variance, *, legacy=False):
     """Require the exact model quantile within 1e-12 of each unclipped endpoint."""
     estimate = row["log_p_value"]
+    quadratic = constant = 0.
+    if row.get("levels") and not row["edge_strata"] and not legacy:
+        stages = row["levels"] + 1
+        survival = math.exp(avg / stages)
+        k = (2 - survival) / (stages * (1 - survival))
+        a = k * (2 * n - 1) / (6 * (n - 1))
+        expected = conditional_probability(n, variance, .5 / a) > .975
+        assert skew_adjusted(row) == expected, row
+        if expected:
+            quadratic, constant = a, k * variance / (6 * n)
+    elif "levels" in row:
+        assert not skew_adjusted(row)
+
+    def probability(end):
+        # Invert the increasing quadratic branch before integrating.
+        y = end - avg + constant
+        disc = 1 - 4 * quadratic * y
+        if disc <= 0:
+            return 1.
+        return conditional_probability(n, variance, 2 * y / (1 + math.sqrt(disc)))
+
     for column, tail in (("diagnostic_log_lower", .025), ("diagnostic_log_upper", .975)):
         end = row[column]
         if column == "diagnostic_log_upper" and estimate == 0:
             assert end == 0
             continue
-        left = conditional_probability(n, variance, end - avg - 1e-12)
-        right = conditional_probability(n, variance, end - avg + 1e-12)
+        left = probability(end - 1e-12)
+        right = probability(end + 1e-12)
         if column == "diagnostic_log_lower" and end == estimate:
             assert left <= tail, row
         elif column == "diagnostic_log_upper" and end == 0:
@@ -285,7 +317,8 @@ def log_moments(row):
     if "replicate_log_moments" in row:
         assert row["conditional_lognormal"]
         return row["replicate_log_moments"]
-    assert row["diagnostic_interval_method"] == "replicate_conditional_lognormal"
+    assert row["diagnostic_interval_method"] in ("replicate_conditional_lognormal",
+                                                  "replicate_skew_adjusted_lognormal")
     return row["replicate_log_mean"], row["replicate_log_variance"]
 
 
@@ -300,7 +333,7 @@ def previous_interval(row, n):
     return min(center - radius, row["log_p_value"]), min(0, max(center + radius, row["log_p_value"]))
 
 
-def validate_row(study, reference, row):
+def validate_row(study, reference, row, *, legacy=False):
     assert math.isclose(row["es"], reference["exact_score"], rel_tol=0, abs_tol=1e-12), (study.name, row)
     assert row["tied_adjacent_ranks"] == len(study.ranks) - len(set(study.ranks)), (study.name, row)
     assert row["zero_weight_fallback"] == reference["hit_weight_fallback"], (study.name, row)
@@ -326,7 +359,7 @@ def validate_row(study, reference, row):
             n = row["multilevel_replicates_completed"]
             avg, variance = log_moments(row)
             assert variance > 0 and avg <= row["log_p_value"] + 1e-12
-            check_conditional_bounds(row, n, avg, variance)
+            check_conditional_bounds(row, n, avg, variance, legacy=legacy)
         assert row["evaluations"] > 0, row
     elif row["status"] not in ("simple", "permutation_resolution_limit"):
         assert probability is None, row
@@ -371,14 +404,14 @@ def summarize(reference, rows):
     }
 
 
-def adaptive_rows(binary, args, study, theory, seeds):
+def adaptive_rows(binary, args, study, theory, seeds, *, legacy=False):
     rows_by_term = {name: [] for name in study.sets}
     for seed in seeds:
         actual = run(binary, "gsea-multilevel", *args, "--seed", str(seed), "--permutations", "1000",
                      "--multilevel-particles", "128", "--multilevel-replicates", "8")["results"]
         assert {row["id"] for row in actual} == study.sets.keys() and len(actual) == len(study.sets)
         for row in actual:
-            validate_row(study, theory[row["id"]], row)
+            validate_row(study, theory[row["id"]], row, legacy=legacy)
             rows_by_term[row["id"]].append(row)
     return rows_by_term
 
@@ -611,6 +644,8 @@ def main():
                         help="Exit nonzero on any missed route-specific criterion")
     parser.add_argument("--diagnostic-binary", type=Path, help="built gsea_multilevel_diagnostic example")
     args = parser.parse_args()
+    if not __debug__:
+        parser.error("validation requires Python assertions")
     if args.seeds is None:
         args.seeds = 8 if args.suite == "smoke" else 128
     if not 2 <= args.seeds < HOLDOUT_START:
@@ -638,6 +673,13 @@ def main():
                 for name, term in values["terms"].items()
                 if term["multilevel_resolved"] >= 100
             }
+            # The original archive contains only 75 eligible settings.
+            # Later studies added three more. Losing any of them is a failure.
+            extended = prior.with_name("gsea-stratified.json")
+            required.update((term["study"], route, term["term"])
+                            for run_data in json.loads(extended.read_text())["holdouts"]
+                            for route, rows in run_data["routes"].items()
+                            for term in rows if term["multilevel_resolved"] >= 100)
             tested, missed = [], []
             for study, experiment in output["studies"].items():
                 for route, values in experiment["routes"].items():
@@ -651,7 +693,8 @@ def main():
             missing = sorted(required.difference(map(tuple, tested)))
             output["route_specific_gate"] = {"tested": len(tested), "failed": missed,
                                              "missing_prior_checks": missing,
-                                             "prior_holdout_sha256": sha256(prior)}
+                                             "prior_holdout_sha256": sha256(prior),
+                                             "extended_holdout_sha256": sha256(extended)}
             print(json.dumps(output, indent=2, sort_keys=True, allow_nan=False))
             if args.require_coverage and (not tested or missed or missing):
                 raise SystemExit(1)

@@ -32,6 +32,8 @@ def main():
     parser.add_argument("binary", type=Path)
     parser.add_argument("--diagnostic-binary", type=Path, required=True)
     args = parser.parse_args()
+    if not __debug__:
+        parser.error("validation requires Python assertions")
     binary, diagnostic = args.binary.resolve(), args.diagnostic_binary.resolve()
     studies = {s.name: s for s in (*STUDIES, HOLDOUT_STUDY)}
     report = dict(start_seed=START, count=COUNT, binary_sha256=sha256(binary),

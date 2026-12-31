@@ -18,7 +18,12 @@ COUNT = 4096
 
 
 def missed(work):
-    settings = set()
+    # Keep the original follow-ups even when the current short run passes.
+    # Include newly missed settings without treating a forced run as a
+    # replacement for a failed adaptive gate.
+    archive = Path(__file__).resolve().parents[1] / "benchmarks/gsea-conditional-intervals.json"
+    cases = json.loads(archive.read_text())["directions"]["cases"]
+    settings = {(c["study"], c["term"], c["replicates"], c["fixed"]) for c in cases}
     for start in (100000, 200000, 600000, 700000):
         data = json.loads((work / f"holdout-{start}.json").read_text())
         assert data["seed_range_inclusive"] == [start, start + 127]
@@ -42,6 +47,8 @@ def main():
     parser.add_argument("--diagnostic-binary", type=Path, required=True)
     args = parser.parse_args()
     binary, diagnostic = args.binary.resolve(), args.diagnostic_binary.resolve()
+    if not __debug__:
+        parser.error("validation requires Python assertions")
     settings = missed(args.work)
     studies = {s.name: s for s in (*STUDIES, HOLDOUT_STUDY)}
 

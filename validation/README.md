@@ -103,7 +103,37 @@ python3 -B tools/check_gsea_directions.py "$WORK" "$ENRICH" \
 python3 -B validation/summarize_gsea_intervals.py "$WORK" > "$WORK/gsea-conditional-intervals.json"
 ```
 
-The directions study derives its cases from every preceding miss and uses a new 4,096-seed range beginning at 900000. Its result cannot replace the original or extended checks. The reference for unchanged outputs and the paired Cox comparison is the archived `benchmarks/gsea-stratified.json`.
+The directions study keeps all seven historical cases, adds every new miss and uses a separate 4,096-seed range beginning at 900000. Its result cannot replace the original or extended checks. The reference for unchanged outputs and the paired Cox comparison is the archived `benchmarks/gsea-stratified.json`.
+
+## Calibration audit and independent confirmation
+
+Use the pinned SciPy environment, base R and two separate release builds. The [discovery plan](gsea_calibration_plan.json) names the baseline revision. Run the paired interval commands above from each corresponding checkout, setting `WORK` to `$AUDIT` for that baseline and `$AUDIT/post` for the new version. Save the two aggregate JSON outputs as `$AUDIT/paired.json` and `$AUDIT/post/paired.json`. Use an empty directory for each collection. Set `OLD` and `NEW` to the absolute release directories. Run the following from the new checkout, with both builds unchanged. A complete report with exit code 1 records failed gates. An assertion failure, a missing report or a truncated stream invalidates the run.
+
+```bash
+python3 -B validation/test_gsea_calibration.py
+python3 -B validation/check_interval_oracle.py
+python3 -B validation/replicate_gsea.py "$AUDIT/data" "$OLD/kira-enrichment" \
+  --diagnostic-binary "$OLD/examples/gsea_multilevel_diagnostic"
+python3 -B validation/audit_gsea_calibration.py "$AUDIT/data" "$OLD/kira-enrichment" \
+  --legacy > "$AUDIT/legacy.json"
+python3 -B validation/replicate_gsea.py "$AUDIT/replay" "$NEW/kira-enrichment" \
+  --diagnostic-binary "$NEW/examples/gsea_multilevel_diagnostic"
+python3 -B validation/audit_gsea_calibration.py "$AUDIT/replay" "$NEW/kira-enrichment" \
+  > "$AUDIT/replay.json"
+python3 -B validation/replicate_gsea.py "$AUDIT/confirm" "$NEW/kira-enrichment" \
+  --diagnostic-binary "$NEW/examples/gsea_multilevel_diagnostic" --confirmation
+python3 -B validation/audit_gsea_calibration.py "$AUDIT/confirm" "$NEW/kira-enrichment" \
+  --confirmation > "$AUDIT/confirm.json"
+python3 -B validation/replicate_gsea.py "$AUDIT/residual" "$NEW/kira-enrichment" \
+  --diagnostic-binary "$NEW/examples/gsea_multilevel_diagnostic" --residual
+python3 -B validation/audit_gsea_calibration.py "$AUDIT/residual" "$NEW/kira-enrichment" \
+  --residual > "$AUDIT/residual.json"
+python3 -B validation/audit_gsea_followup.py "$AUDIT/post/directions.json" "$NEW/kira-enrichment" \
+  --diagnostic-binary "$NEW/examples/gsea_multilevel_diagnostic" > "$AUDIT/new.json"
+python3 -B validation/summarize_gsea_audit.py "$AUDIT" > "$AUDIT/report.json"
+```
+
+The [confirmation plan](gsea_confirmation_plan.json) reserves different streams for the paired comparison. A subsequent [residual test](gsea_residual_plan.json) uses two more disjoint ranges to test the remaining directional contrast with the same binaries. Each manifest hashes the executable pair, plan and compressed files. The [report](../benchmarks/gsea-calibration-audit.json) records uncompressed row hashes, point-only hashes, independent exact targets, per-block and pooled gates and diagnostics. The two builds must agree on all non-interval fields on replay. Read the [interpretation](../docs/GSEA_CALIBRATION_AUDIT.md) before using aggregate results.
 
 ## Performance regression checks
 

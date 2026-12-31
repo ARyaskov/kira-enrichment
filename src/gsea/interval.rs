@@ -94,6 +94,32 @@ pub(super) fn bounds(mean: f64, variance: f64, count: usize) -> (f64, f64) {
     (quantile(0.975), quantile(0.025))
 }
 
+/// Leading skew correction for products of survival fractions. Equal
+/// survival per stage approximates the third cumulant without fitting a
+/// noisy third sample moment. See docs/GSEA_CALIBRATION_AUDIT.md.
+pub(super) fn adjust_product(
+    (lo, hi): (f64, f64),
+    mean: f64,
+    variance: f64,
+    count: usize,
+    cuts: usize,
+) -> Option<(f64, f64)> {
+    if cuts == 0 || mean >= 0. {
+        return None;
+    }
+    let stages = cuts as f64 + 1.;
+    let k = (2. + (-mean / stages).exp_m1().recip()) / stages;
+    let n = count as f64;
+    let h = 2. + 1. / (n - 1.);
+    // Outside the increasing branch, the local expansion cannot be
+    // inverted safely. Keep both conditional endpoints unchanged.
+    if k * h * (hi - mean) >= 3. {
+        return None;
+    }
+    let adjust = |end: f64| end - k * (variance / n + h * (end - mean).powi(2)) / 6.;
+    Some((adjust(lo), adjust(hi)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -137,6 +163,28 @@ mod tests {
                 b + 4.
             );
         }
+    }
+
+    #[test]
+    fn survival_products_match_independent_r_cumulants() {
+        for (n, sd, cuts, lo, hi) in [
+            (8, 0.25, 1, -6.169697625158864, -5.755470661535879),
+            (8, 0.25, 7, -6.162828341642942, -5.736894712557875),
+            (16, 1., 1, -6.030189879333931, -5.30359431674569),
+            (100, 1., 7, -5.732090620898148, -5.303354496995248),
+        ] {
+            let base = bounds(-6., sd * sd, n);
+            let pair = adjust_product(base, -6., sd * sd, n, cuts).unwrap();
+            assert!((pair.0 - lo).abs() < 1e-12 && (pair.1 - hi).abs() < 1e-12);
+            assert!(pair.0 < base.0 && pair.1 < base.1 && pair.0 < pair.1);
+        }
+    }
+
+    #[test]
+    fn correction_requires_splitting_and_monotone_endpoints() {
+        assert_eq!(adjust_product(bounds(-6., 4., 3), -6., 4., 3, 7), None);
+        assert_eq!(adjust_product(bounds(-6., 0.1, 8), -6., 0.1, 8, 0), None);
+        assert_eq!(adjust_product((-0.1, 0.), 0., 0.1, 8, 1), None);
     }
 
     #[test]

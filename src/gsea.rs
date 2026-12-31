@@ -194,6 +194,9 @@ pub struct GseaResult {
     /// True when the lognormal mean interval used conditional inversion.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub conditional_lognormal: bool,
+    /// Applied the leading skew correction for products of survival fractions.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub product_skew_adjusted: bool,
     /// Sample mean and variance of finite log replicates.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub replicate_log_moments: Option<[f64; 2]>,
@@ -237,6 +240,8 @@ impl GseaResult {
                 "randomized_conditional_binomial"
             } else if self.levels == 0 {
                 "wilson"
+            } else if self.product_skew_adjusted {
+                "replicate_skew_adjusted_lognormal"
             } else if self.conditional_lognormal {
                 "replicate_conditional_lognormal"
             } else if self.replicate_log_moments.is_some() {
@@ -564,6 +569,7 @@ fn gsea_impl(
             extreme_samples: 0,
             screen_extreme_samples: None,
             conditional_lognormal: false,
+            product_skew_adjusted: false,
             replicate_log_moments: None,
             diagnostic_uniform: None,
             edge_strata: 0,
@@ -829,6 +835,7 @@ fn infer_groups(
                 result.edge_strata = estimate.strata;
                 result.conditional_lognormal =
                     estimate.moments.is_some() && estimate.replicates_completed >= 3;
+                result.product_skew_adjusted = estimate.product_skew_adjusted;
                 result.replicate_log_moments = estimate.moments;
                 result.diagnostic_uniform = estimate.uniform;
                 result.levels = estimate.levels;
@@ -1668,6 +1675,7 @@ impl Splitting<'_> {
 struct MultilevelEstimate {
     strata: usize,
     moments: Option<[f64; 2]>,
+    product_skew_adjusted: bool,
     uniform: Option<f64>,
     status: GseaStatus,
     outcome: GseaComputationOutcome,
@@ -1772,6 +1780,7 @@ fn multilevel(
     let mut estimate = MultilevelEstimate {
         strata: 0,
         moments: None,
+        product_skew_adjusted: false,
         uniform: None,
         status: GseaStatus::MultilevelBudget,
         outcome: GseaComputationOutcome::ParticleMembershipBudgetExhausted,
@@ -1897,7 +1906,12 @@ fn multilevel(
             let s2 = replicates.iter().map(|x| (x - mu).powi(2)).sum::<f64>() / (count - 1.);
             estimate.moments = Some([mu, s2]);
             let (lower, upper) = if options.replicates >= 3 {
-                interval::bounds(mu, s2, options.replicates)
+                let base = interval::bounds(mu, s2, options.replicates);
+                // Edge strata estimate a weighted sum, not a survival product.
+                let adjusted =
+                    interval::adjust_product(base, mu, s2, options.replicates, levels.len());
+                estimate.product_skew_adjusted = adjusted.is_some();
+                adjusted.unwrap_or(base)
             } else {
                 // The monotone conditional inversion requires at least
                 // three replicates. Keep the previous two-draw diagnostic.
@@ -2670,10 +2684,14 @@ mod tests {
                     .find(|r| r.id == set)
                     .unwrap();
                 assert_eq!(row.es.abs(), 1.);
-                assert_eq!(
-                    row.diagnostic_interval_method(),
-                    Some("replicate_conditional_lognormal")
-                );
+                assert!(row.conditional_lognormal);
+                assert_eq!(row.product_skew_adjusted, row.edge_strata == 0);
+                let method = if row.edge_strata == 0 {
+                    "replicate_skew_adjusted_lognormal"
+                } else {
+                    "replicate_conditional_lognormal"
+                };
+                assert_eq!(row.diagnostic_interval_method(), Some(method));
                 total += row.p_value.unwrap();
             }
             assert!((total / (8. * exact) - 1.).abs() < 0.25);

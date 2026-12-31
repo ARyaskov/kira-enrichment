@@ -326,7 +326,7 @@ fn multilevel_budget_reports_route_outcome_and_uncertainty() {
     let ordinary = &args[..args.len() - 2];
     for (count, method) in [
         ("2", "replicate_modified_cox_t"),
-        ("8", "replicate_conditional_lognormal"),
+        ("8", "replicate_skew_adjusted_lognormal"),
     ] {
         let full = [ordinary, &["--multilevel-replicates", count]].concat();
         let result = w.json(&full);

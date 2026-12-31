@@ -13,10 +13,30 @@ def main():
     if not __debug__:
         raise SystemExit("validation requires Python assertions")
     reference = Path(__file__).with_name("conditional_lognormal.R")
-    output = subprocess.check_output(["Rscript", "--vanilla", reference], text=True)
+    output = subprocess.check_output(["Rscript", "--vanilla", reference, "--product"], text=True)
     seen = set()
+    products = set()
     rejected = 0
     for line in output.splitlines():
+        if line.startswith("product "):
+            _, size, spread, cuts, flag, lo, hi = line.split()
+            n, sd, adjusted = int(size), float(spread), bool(int(flag))
+            products.add((n, sd, int(cuts), adjusted))
+            row = dict(diagnostic_log_lower=float(lo), diagnostic_log_upper=float(hi),
+                       log_p_value=(float(lo) + float(hi)) / 2, levels=int(cuts),
+                       edge_strata=0, replicate_log_moments=[-6., sd**2],
+                       product_skew_adjusted=adjusted)
+            check_conditional_bounds(row, n, -6., sd**2)
+            for change in (dict(product_skew_adjusted=not adjusted),
+                           dict(diagnostic_log_lower=float(lo) - 1e-6),
+                           dict(diagnostic_log_upper=float(hi) + 1e-6)):
+                try:
+                    check_conditional_bounds({**row, **change}, n, -6., sd**2)
+                except AssertionError:
+                    rejected += 1
+                else:
+                    raise AssertionError(f"accepted corrupted product {change}")
+            continue
         size, sd, lo, hi = line.split()
         n = int(size)
         sd, lo, hi = map(float, (sd, lo, hi))
@@ -35,8 +55,9 @@ def main():
                 rejected += 1
             else:
                 raise AssertionError(f"accepted corrupted {column}")
-    assert len(seen) == 12 and rejected == 24
-    print(f"Verified {len(seen)} independent R intervals and rejected {rejected} corrupted endpoints")
+    assert len(products) == 32 and {r[-1] for r in products} == {False, True}
+    assert len(seen) == 12 and rejected == 24 + 3 * len(products)
+    print(f"Verified {len(seen)} R intervals and {len(products)} product cases, rejected {rejected} corruptions")
 
 
 if __name__ == "__main__":
