@@ -79,9 +79,31 @@ cp "$WORK/families-full.json" "$WORK/fdr.json"
 python3 -B validation/summarize_gsea_recheck.py "$WORK" "$WORK"
 ```
 
-The [latest study](../docs/GSEA_TAIL_BOUNDS.md) adds a third disjoint full range. It retains the first two ranges regardless of the third result. The deterministic gate audit uses the standard run only. It verifies the matched inputs and budgets, counts extreme subsets and conservatively bounds the sign denominator without Monte Carlo. Its JSON records whether the reference and exact target can agree. Its exit code indicates successful computation. The strict PBMC runner owns the pass or fail decision.
+The [stratified study](../docs/GSEA_TAIL_BOUNDS.md) adds a third disjoint full range. It retains the first two ranges regardless of the third result. The deterministic gate audit uses the standard run only. It verifies the matched inputs and budgets, counts extreme subsets and conservatively bounds the sign denominator without Monte Carlo. Its JSON records whether the reference and exact target can agree. Its exit code indicates successful computation. The strict PBMC runner owns the pass or fail decision.
 
 If present, the reduction includes optional driver exit codes, elapsed times and peak RSS from `$WORK/measurements.json`. The last command also reads `baseline.json` from the independent tests above. It writes two reduced reports with every coverage decision and every failed reference comparison. It preserves the distinction between a completed study and a passed criterion. The input files contain the complete per-term metrics. The pair audit visits all pairs in bounded batches. The triple audit independently counts inclusive extremes on the decimal weights and the integer-rescaled weights. Run `validation/pbmc_tail_oracle.py --self-test` with Python for its small exact controls alone.
+
+## Paired interval calibration
+
+Use the release binaries and a fresh work directory as above. The [paired study](../docs/GSEA_INTERVAL_CALIBRATION.md) can run independently of PBMC3k. Run commands independently and preserve output when a gate returns 1. The aggregate audit checks the exact set of previous eligible rows, previous interval counts on the same draws, point summaries, budgets, resolution and family simulations. It retains every failed gate and exits 1 for any miss. Run Python with assertions enabled.
+
+```bash
+DIAGNOSTIC="$PWD/target/release/examples/gsea_multilevel_diagnostic"
+python3 -B validation/check_interval_oracle.py
+python3 -B tools/calibrate_gsea_multilevel.py "$ENRICH" --suite baseline --seeds 128 > "$WORK/baseline.json"
+python3 -B tools/simulate_gsea_fdr.py "$ENRICH" --suite full > "$WORK/fdr.json"
+for n in 100000 200000 600000 700000; do
+  python3 -B tools/calibrate_gsea_multilevel.py "$ENRICH" --suite full --require-coverage \
+    --holdout-start "$n" --diagnostic-binary "$DIAGNOSTIC" > "$WORK/holdout-$n.json"
+  echo "Coverage for $n exited with $?"
+done
+python3 -B tools/check_gsea_coverage.py "$ENRICH" --diagnostic-binary "$DIAGNOSTIC" > "$WORK/followup.json"
+python3 -B tools/check_gsea_directions.py "$WORK" "$ENRICH" \
+  --diagnostic-binary "$DIAGNOSTIC" > "$WORK/directions.json"
+python3 -B validation/summarize_gsea_intervals.py "$WORK" > "$WORK/gsea-conditional-intervals.json"
+```
+
+The directions study derives its cases from every preceding miss and uses a new 4,096-seed range beginning at 900000. Its result cannot replace the original or extended checks. The reference for unchanged outputs and the paired Cox comparison is the archived `benchmarks/gsea-stratified.json`.
 
 ## Performance regression checks
 

@@ -321,6 +321,43 @@ fn multilevel_budget_reports_route_outcome_and_uncertainty() {
     assert_eq!(zero["inference_route"], "permutation");
     assert!(zero["diagnostic_interval_method"].is_null());
 
+    // Remove the tiny cap to exercise both interval methods through
+    // the same public route. Keep the permutation boundary explicit.
+    let ordinary = &args[..args.len() - 2];
+    for (count, method) in [
+        ("2", "replicate_modified_cox_t"),
+        ("8", "replicate_conditional_lognormal"),
+    ] {
+        let full = [ordinary, &["--multilevel-replicates", count]].concat();
+        let result = w.json(&full);
+        let top = result["results"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["id"] == "A")
+            .unwrap();
+        assert_eq!(top["diagnostic_interval_method"], method);
+        assert!(
+            top["diagnostic_log_lower"].as_f64().unwrap() < top["log_p_value"].as_f64().unwrap()
+        );
+        assert!(
+            top["diagnostic_log_upper"].as_f64().unwrap() > top["log_p_value"].as_f64().unwrap()
+        );
+        let dir = format!("interval-{count}");
+        assert!(
+            w.command(&[&full[..], &["--out", &dir]].concat())
+                .status
+                .success()
+        );
+        for file in ["results.tsv", "report.html"] {
+            assert!(
+                fs::read_to_string(w.0.join(&dir).join(file))
+                    .unwrap()
+                    .contains(method)
+            );
+        }
+    }
+
     // Make all three positive scores nonzero so each needs the pilot.
     w.write(
         "scores.rnk",

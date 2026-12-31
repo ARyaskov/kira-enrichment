@@ -229,6 +229,77 @@ def check_binomial_bounds(probability, count, row):
             assert math.isclose(survival, tail, abs_tol=1e-12, rel_tol=0), (row, survival)
 
 
+def cosine_rule(order):
+    """Clenshaw-Curtis weights on [0,1], computed from cosine moments."""
+    for j in range(order + 1):
+        theta = math.pi * j / order
+        weight = 1 - math.fsum(
+            (1 if 2 * k == order else 2) * math.cos(2 * k * theta) / (4 * k * k - 1)
+            for k in range(1, order // 2 + 1)
+        )
+        yield (1 + math.cos(theta)) / 2, weight / (order * (2 if j in (0, order) else 1))
+
+
+COSINE_RULE = tuple(cosine_rule(64))
+
+
+def conditional_probability(n, variance, shift):
+    """Independent angle integration from the positive diagonal."""
+    z = math.sqrt(n) * shift
+    length = math.hypot(z, math.sqrt((n - 1) * variance))
+    angle = math.acos(-z / length)
+    tilt = math.sqrt(n) * length / 2
+
+    def integrate(start, stop):
+        width = stop - start
+        return width * math.fsum(
+            weight * math.sin(x)**(n - 2) * math.exp(-tilt * (1 + math.cos(x)))
+            for t, weight in COSINE_RULE for x in (start + t * width,)
+        )
+
+    a = integrate(0, angle)
+    return a / (a + integrate(angle, math.pi))
+
+
+def check_conditional_bounds(row, n, avg, variance):
+    """Require the exact model quantile within 1e-12 of each unclipped endpoint."""
+    estimate = row["log_p_value"]
+    for column, tail in (("diagnostic_log_lower", .025), ("diagnostic_log_upper", .975)):
+        end = row[column]
+        if column == "diagnostic_log_upper" and estimate == 0:
+            assert end == 0
+            continue
+        left = conditional_probability(n, variance, end - avg - 1e-12)
+        right = conditional_probability(n, variance, end - avg + 1e-12)
+        if column == "diagnostic_log_lower" and end == estimate:
+            assert left <= tail, row
+        elif column == "diagnostic_log_upper" and end == 0:
+            assert left <= tail, row
+        elif column == "diagnostic_log_upper" and end == estimate:
+            assert right >= tail, row
+        else:
+            assert left <= tail <= right, (row, left, tail, right)
+
+
+def log_moments(row):
+    if "replicate_log_moments" in row:
+        assert row["conditional_lognormal"]
+        return row["replicate_log_moments"]
+    assert row["diagnostic_interval_method"] == "replicate_conditional_lognormal"
+    return row["replicate_log_mean"], row["replicate_log_variance"]
+
+
+def previous_interval(row, n):
+    """Paired modified Cox reference on exactly the same replicate summaries."""
+    if not row["levels"] or row["multilevel_replicates_nonzero"] != n:
+        return row["diagnostic_log_lower"], row["diagnostic_log_upper"]
+    avg, variance = log_moments(row)
+    center = avg + variance / 2
+    radius = t_critical_95(n) * math.hypot(math.sqrt(variance / n),
+                                         variance / math.sqrt(2 * (n - 1)))
+    return min(center - radius, row["log_p_value"]), min(0, max(center + radius, row["log_p_value"]))
+
+
 def validate_row(study, reference, row):
     assert math.isclose(row["es"], reference["exact_score"], rel_tol=0, abs_tol=1e-12), (study.name, row)
     assert row["tied_adjacent_ranks"] == len(study.ranks) - len(set(study.ranks)), (study.name, row)
@@ -253,17 +324,9 @@ def validate_row(study, reference, row):
             check_binomial_bounds(probability, count, row)
         elif row["multilevel_replicates_nonzero"] == row["multilevel_replicates_completed"]:
             n = row["multilevel_replicates_completed"]
-            if "replicate_log_moments" in row:
-                avg, variance = row["replicate_log_moments"]
-            else:
-                assert row["diagnostic_interval_method"] == "replicate_modified_cox_t"
-                avg, variance = row["replicate_log_mean"], row["replicate_log_variance"]
+            avg, variance = log_moments(row)
             assert variance > 0 and avg <= row["log_p_value"] + 1e-12
-            center = avg + variance / 2
-            radius = t_critical_95(n) * math.hypot(math.sqrt(variance / n),
-                                                   variance / math.sqrt(2 * (n - 1)))
-            assert abs(lo - min(center - radius, row["log_p_value"])) <= 1e-12
-            assert abs(hi - min(0, max(center + radius, row["log_p_value"]))) <= 1e-12
+            check_conditional_bounds(row, n, avg, variance)
         assert row["evaluations"] > 0, row
     elif row["status"] not in ("simple", "permutation_resolution_limit"):
         assert probability is None, row
@@ -393,6 +456,7 @@ def coverage_metrics(reference, rows, replicates):
     candidates = {}
     for row in split:
         bounds = intervals(row["log_p_value"], row["log_monte_carlo_se"], replicates)
+        bounds["previous_route_specific"] = previous_interval(row, replicates)
         bounds["route_specific"] = (row["diagnostic_log_lower"], row["diagnostic_log_upper"])
         for method, (lo, hi) in bounds.items():
             counts = candidates.setdefault(method, {"covered": 0, "probability_widths": [], "log_widths": []})

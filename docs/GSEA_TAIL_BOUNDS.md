@@ -1,5 +1,7 @@
 # GSEA tail accuracy and interval coverage
 
+The PBMC3k results below remain the reference for both budgets. See the [subsequent interval calibration](GSEA_INTERVAL_CALIBRATION.md) for updated coverage.
+
 **Both original gates remain open.** Stratifying narrow tails reduced sampling error against independent counts. The standard-budget comparison to fgsea now has three failures, up from two. All three corresponding population probabilities exceed the upper limit allowed by the same R seed. The two original calibration suites still have five failed checks between them. The additional disjoint suite passed all 78.
 
 See the [estimator and interval formulas](GSEA_MULTILEVEL.md), [reproduction instructions](../validation/README.md) and [earlier study](GSEA_REVALIDATION.md). The machine-readable reports cover [PBMC3k and deterministic bounds](../benchmarks/pbmc-stratified.json), [independent triple counts](../benchmarks/pbmc-stratified-oracle.json) and [calibration and family simulations](../benchmarks/gsea-stratified.json).

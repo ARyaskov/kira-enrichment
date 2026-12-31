@@ -1,6 +1,6 @@
 # Adaptive multilevel inference
 
-Simple permutations remain the default. [The latest validation](GSEA_TAIL_BOUNDS.md) describes the current estimator, both PBMC3k budgets and the failed calibration gates. Multilevel inference remains experimental.
+Simple permutations remain the default. See the [paired interval calibration](GSEA_INTERVAL_CALIBRATION.md) and the [PBMC3k study](GSEA_TAIL_BOUNDS.md) for both budgets. Multilevel inference remains experimental.
 
 For each projected size, adaptive multilevel inference draws a separate screen of `--permutations` uniform sets. A nonzero threshold with fewer than 25 screen exceedances triggers rare-tail inference when the requested sign has estimation draws. The plug-in relative binomial error at 25 exceedances is at most 1/sqrt(25). This is a routing heuristic, with no accuracy guarantee for the next sample. The independent estimation stream still supplies NES, the displayed tail counts and the permutation estimate when retained. Separating the draws removes selection on the reported exceedance count. This doubles initial draws for the adaptive method. Both streams reuse the same score buffer. Simple inference still uses a single stream. A one-sided zero threshold is attained by every draw and returns p=1 directly. A standard balanced score has no direction.
 
@@ -34,7 +34,7 @@ Each stratum receives m = particles times moves independent draws in a separate 
 | `diagnostic_log_lower`, `diagnostic_log_upper` | Experimental bounds for raw log p, absent when no interval was estimated |
 | `edge_strata` | Number of edge strata, zero for ordinary splitting or permutation |
 | `diagnostic_uniform` | Auxiliary draw used for binomial inversion |
-| `replicate_log_mean`, `replicate_log_variance` | CLI log moments for the modified Cox interval, stored together in the library as `replicate_log_moments` |
+| `replicate_log_mean`, `replicate_log_variance` | CLI log moments for replicate intervals, stored together in the library as `replicate_log_moments` |
 | `diagnostic_interval_method` | CLI method name or the library accessor on a result |
 | `inference_route` | No route, permutation or multilevel |
 | `computation_outcome` | Estimated, unavailable direction, insufficient tail draws, permutation resolution, evaluation budget exhausted, level budget exhausted, particle membership budget exhausted, pilot stalled, insufficient precision or representational underflow |
@@ -47,10 +47,23 @@ The library exposes enum values and the CLI uses their snake-case names in JSON 
 ### Experimental simulation intervals
 
 * **Direct observations** use `randomized_conditional_binomial`. Without a split, the independent Bernoulli count X has n trials across all replicates. The relative standard error cutoff admits X at least ceil(4n/(n+4)). Given that condition, invert P(X < x) + U P(X = x) at 0.975 and 0.025 for observed x. U comes from a separate reproducible stream and breaks ties on the discrete count lattice. This randomization affects only the interval. The limits expand to include x/n at support boundaries, so nominal coverage can become conservative. The smallest positive float represents a zero lower endpoint on the log scale. At all successes the upper limit is one and the lower limit is at most the preceding float.
-* **Positive replicates** use `replicate_modified_cox_t`. For R independent estimates with log mean m and unbiased log variance v, approximate the log of the population arithmetic mean by m + v/2. Under a lognormal model its estimated variance is v/R + v squared divided by 2(R-1). Multiply the square root by the Student t 0.975 quantile with R-1 degrees of freedom. Products of discrete survival fractions need not be lognormal. The approximation has no exact coverage guarantee.
+* **Positive replicates** use `replicate_conditional_lognormal` for three or more independent replicates. The reported point estimate remains the arithmetic mean. The auxiliary field `conditional_lognormal` distinguishes this rule in serialized library results. In CLI output use `diagnostic_interval_method`.
+* **Two positive replicates** and legacy results with log moments retain `replicate_modified_cox_t`. For R estimates with log mean m and sample log variance v, its center is m + v/2 and its estimated variance is v/R + v squared divided by 2(R-1). The radius uses a Student t quantile with R-1 degrees of freedom.
 * **Extinctions** retain `replicate_jackknife_log_t` when the result passes the precision and survival checks. For leave-one-out log arithmetic means L, the squared standard error is (R-1)/R times the sum of squared deviations from their mean. The radius uses the same t quantile. Legacy serialized results without auxiliary draws or log moments retain their previous method labels.
 
-Bounds include the reported raw estimate and cannot exceed log(1). They describe simulation variability conditional on the pilot and resolution. They exclude biological variability, multiplicity adjustment and uncertainty due to nonresolution. The point estimate and its reported delta-method error are separate from these bounds. The [new measurements](GSEA_TAIL_BOUNDS.md) retain the original empirical and Wilson criteria.
+Bounds include the reported raw estimate and cannot exceed log(1). They describe simulation variability conditional on the pilot and resolution. They exclude biological variability, multiplicity adjustment and uncertainty due to nonresolution. The point estimate and its reported delta-method error are separate from these bounds. The [new measurements](GSEA_INTERVAL_CALIBRATION.md) retain the original empirical and Wilson criteria.
+
+### Conditional lognormal calculation
+
+Write Y for the vector of R log replicate estimates, m for its mean, v for its unbiased sample variance and theta for the log of the population arithmetic mean. In an independent lognormal model each Y has mean theta minus half its variance. Given a candidate theta, set x = sqrt(R) times (m - theta) and r = sqrt(x squared + (R - 1)v). Conditioning on r removes the unknown variance from the joint normal density. On the sphere the direction cosine u along the positive diagonal has density proportional to
+
+```text
+(1 - u^2)^((R - 3)/2) exp(-sqrt(R) r u / 2),    -1 < u < 1.
+```
+
+The [solver](../src/gsea/interval.rs) integrates from the negative diagonal using u = -cos(angle). It finds the two values of theta where the conditional CDF at x/r equals 0.975 and 0.025. For x nonnegative, increasing x increases the observation and tilts the density left. For x negative, use h = r(1 + u). Its observed value r + x increases with x. Its density is proportional to `[h(2r - h)]^((R - 3)/2) exp(-sqrt(R) h / 2)` on (0, 2r). For R at least three this family shifts left as r decreases, giving the same monotonicity. The calculation avoids an estimated t radius for this branch.
+
+The conditional pivot is exact under the independent normal log model before selection and clipping. Discrete survival products can deviate from this law. Precision and survival checks can also select replicates. The result remains an experimental simulation diagnostic.
 
 ## Original exact enumeration calibration at 33b723d
 

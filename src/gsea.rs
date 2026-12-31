@@ -1,5 +1,7 @@
 //! Weighted preranked gene set enrichment under a size-matched competitive null.
 
+mod interval;
+
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashSet};
 use std::fmt;
@@ -189,7 +191,10 @@ pub struct GseaResult {
     pub extreme_samples: usize,
     /// Exceedances in the independent adaptive screen, absent for forced and simple runs.
     pub screen_extreme_samples: Option<usize>,
-    /// Sample mean and variance of finite log replicates for the modified Cox interval.
+    /// True when the lognormal mean interval used conditional inversion.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub conditional_lognormal: bool,
+    /// Sample mean and variance of finite log replicates.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub replicate_log_moments: Option<[f64; 2]>,
     /// Independent auxiliary draw for randomized binomial inversion.
@@ -232,6 +237,8 @@ impl GseaResult {
                 "randomized_conditional_binomial"
             } else if self.levels == 0 {
                 "wilson"
+            } else if self.conditional_lognormal {
+                "replicate_conditional_lognormal"
             } else if self.replicate_log_moments.is_some() {
                 "replicate_modified_cox_t"
             } else {
@@ -556,6 +563,7 @@ fn gsea_impl(
             tail_samples: 0,
             extreme_samples: 0,
             screen_extreme_samples: None,
+            conditional_lognormal: false,
             replicate_log_moments: None,
             diagnostic_uniform: None,
             edge_strata: 0,
@@ -819,6 +827,8 @@ fn infer_groups(
                     )
                 });
                 result.edge_strata = estimate.strata;
+                result.conditional_lognormal =
+                    estimate.moments.is_some() && estimate.replicates_completed >= 3;
                 result.replicate_log_moments = estimate.moments;
                 result.diagnostic_uniform = estimate.uniform;
                 result.levels = estimate.levels;
@@ -1883,19 +1893,19 @@ fn multilevel(
         let log_p = (largest + average.ln()).min(0.0);
         estimate.log_p = Some(log_p);
         if estimate.replicates_nonzero == options.replicates {
-            // Positive products of survival fractions are approximately
-            // lognormal. Estimate log E[P] by mu + sigma^2/2 and include
-            // the variance of the sample variance in its standard error.
             let mu = replicates.iter().sum::<f64>() / count;
             let s2 = replicates.iter().map(|x| (x - mu).powi(2)).sum::<f64>() / (count - 1.);
             estimate.moments = Some([mu, s2]);
-            let center = mu + 0.5 * s2;
-            let radius =
-                t975(options.replicates - 1) * (s2 / count + s2 * s2 / (2. * (count - 1.))).sqrt();
-            estimate.bounds = Some((
-                (center - radius).min(log_p),
-                (center + radius).max(log_p).min(0.),
-            ));
+            let (lower, upper) = if options.replicates >= 3 {
+                interval::bounds(mu, s2, options.replicates)
+            } else {
+                // The monotone conditional inversion requires at least
+                // three replicates. Keep the previous two-draw diagnostic.
+                let center = mu + 0.5 * s2;
+                let radius = t975(1) * (s2 / count + s2 * s2 / (2. * (count - 1.))).sqrt();
+                (center - radius, center + radius)
+            };
+            estimate.bounds = Some((lower.min(log_p), upper.max(log_p).min(0.)));
             return estimate;
         }
         // Jackknife the log of the arithmetic mean at the independent
@@ -2581,9 +2591,18 @@ mod tests {
         assert!((pair.p_value.unwrap() / exact - 1.).abs() < 0.05);
         assert_eq!(
             pair.diagnostic_interval_method(),
-            Some("replicate_modified_cox_t")
+            Some("replicate_conditional_lognormal")
         );
         let mut saved = serde_json::to_value(pair).unwrap();
+        saved
+            .as_object_mut()
+            .unwrap()
+            .remove("conditional_lognormal");
+        let previous: GseaResult = serde_json::from_value(saved.clone()).unwrap();
+        assert_eq!(
+            previous.diagnostic_interval_method(),
+            Some("replicate_modified_cox_t")
+        );
         for field in ["replicate_log_moments", "diagnostic_uniform", "edge_strata"] {
             saved.as_object_mut().unwrap().remove(field);
         }
@@ -2653,7 +2672,7 @@ mod tests {
                 assert_eq!(row.es.abs(), 1.);
                 assert_eq!(
                     row.diagnostic_interval_method(),
-                    Some("replicate_modified_cox_t")
+                    Some("replicate_conditional_lognormal")
                 );
                 total += row.p_value.unwrap();
             }

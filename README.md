@@ -90,6 +90,6 @@ The example explicitly chooses the entire fixture catalog as background. Product
 
 ## Validation and status
 
-See [benchmark measurements](docs/BENCHMARKS.md), [statistical validation](docs/STATISTICAL_VALIDATION.md), and the [engineering report](docs/ENGINEERING_REPORT.md). The [0.2.0 validation report](docs/VALIDATION_0.2.0.md) records PBMC3k, R and Python comparisons and release gaps, including the initial stochastic discrepancies. The [latest multilevel study](docs/GSEA_TAIL_BOUNDS.md) gives deterministic bounds for both standard-budget fgsea discrepancies and reports the remaining coverage failures. See the [reproduction commands](validation/README.md).
+See [benchmark measurements](docs/BENCHMARKS.md), [statistical validation](docs/STATISTICAL_VALIDATION.md), and the [engineering report](docs/ENGINEERING_REPORT.md). The [0.2.0 validation report](docs/VALIDATION_0.2.0.md) records PBMC3k, R and Python comparisons and release gaps, including the initial stochastic discrepancies. The [PBMC3k study](docs/GSEA_TAIL_BOUNDS.md) gives deterministic bounds for the three standard-budget fgsea discrepancies. The [paired calibration](docs/GSEA_INTERVAL_CALIBRATION.md) reports coverage and remaining failures. See the [reproduction commands](validation/README.md).
 
 The project source is MIT-licensed. Third-party knowledge remains subject to provider terms even when encoded into a compiled database.
