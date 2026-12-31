@@ -40,6 +40,8 @@ jobs:
               raise SystemExit('Tag and Cargo package version differ')
           PY
           test "$(rustc --version | cut -d ' ' -f 2)" = 1.100.1
+      - name: Test release policy and retry behavior
+        run: python3 -B scripts/test_release.py
   builds:
     needs: [ci, security, statistics, parser-fuzz, metadata]
     strategy:
@@ -113,14 +115,16 @@ jobs:
           path: dist/*.xml
           if-no-files-found: error
   readiness:
-    needs: [builds, sbom]
+    needs: [ci, security, statistics, parser-fuzz, metadata, builds, sbom]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Require scientific release checks
-        run: python3 scripts/check-release-readiness.py
+      - name: Require current checks and report known validation limitations
+        env:
+          RELEASE_NEEDS: ${{ toJSON(needs) }}
+        run: python3 scripts/check-release-readiness.py --workflow
   publish:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
     needs: [readiness]
@@ -137,13 +141,19 @@ jobs:
         with:
           path: artifacts
           merge-multiple: true
-      - name: Publish crate using trusted publishing
+      - name: Check the tagged version on crates.io
+        id: registry
+        run: python3 scripts/publish_crate.py
+      - name: Authenticate with crates.io via Trusted Publishing
+        if: steps.registry.outputs.pending == 'true'
         id: crates-auth
         uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
-      - run: cargo publish --locked
+      - name: Recheck the index and publish the missing version
+        if: steps.registry.outputs.pending == 'true'
+        run: python3 scripts/publish_crate.py --publish
         env:
           CARGO_REGISTRY_TOKEN: ${{ steps.crates-auth.outputs.token }}
       - name: Create release and attach artifacts
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" artifacts/* --verify-tag --generate-notes
+        run: python3 scripts/github_release.py
