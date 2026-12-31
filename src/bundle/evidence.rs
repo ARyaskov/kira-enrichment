@@ -3,30 +3,35 @@ use super::*;
 const TESTED: &str = "gene_id gene_name status statistic log2_fold_change mean_group mean_reference pct_group pct_reference p_value p_adjusted neg_log10_p neg_log10_p_adjusted ora_eligible gsea_eligible selected_for_display z_score u_statistic auroc pvalue_method";
 fn rows(
     dir: &Path,
+    artifact: &Artifact,
     file: &str,
     header: &str,
     mut f: impl FnMut(&csv::StringRecord, usize) -> Result<()>,
 ) -> Result<()> {
     let path = dir.join(file);
-    let mut r = csv::ReaderBuilder::new()
-        .delimiter(b'\t')
-        .from_reader(input::reader(&path)?);
-    let err = |e| invalid(format!("{file}: {e}"));
-    if !r
-        .headers()
-        .map_err(err)?
-        .iter()
-        .eq(header.split_whitespace())
-    {
-        return Err(invalid(format!(
-            "{file}: invalid or duplicate columns, expected {header}"
-        )));
-    }
-    for (i, row) in r.records().enumerate() {
-        let row = row.map_err(err)?;
-        f(&row, i + 2).map_err(|e| invalid(format!("{file}: row {}: {e}", i + 2)))?;
-    }
-    Ok(())
+    artifact::parse(&path, &artifact.sha256, artifact::MAX_ARTIFACT, |source| {
+        let mut r = csv::ReaderBuilder::new()
+            .delimiter(b'\t')
+            .from_reader(source);
+        let err = |e| invalid(format!("{file}: {e}"));
+        if !r
+            .headers()
+            .map_err(err)?
+            .iter()
+            .eq(header.split_whitespace())
+        {
+            return Err(invalid(format!(
+                "{file}: invalid or duplicate columns, expected {header}"
+            )));
+        }
+        let mut row = csv::StringRecord::new();
+        let mut number = 2;
+        while r.read_record(&mut row).map_err(err)? {
+            f(&row, number).map_err(|e| invalid(format!("{file}: row {number}: {e}")))?;
+            number += 1;
+        }
+        Ok(())
+    })
 }
 fn number(s: &str) -> Result<Option<f64>> {
     if s.is_empty() {
@@ -168,8 +173,18 @@ struct Entry {
     ranked: bool,
 }
 impl<M: AsRef<[GeneId]>> Reader<'_, M> {
-    pub(super) fn read_evidence(&self, dir: &Path, id: &str, ns: &str) -> Result<Data> {
-        let m: Value = read_json(&dir.join(FILES[4]))?;
+    pub(super) fn read_evidence(&self, dir: &Path, contrast: &Contrast, ns: &str) -> Result<Data> {
+        let id = &contrast.id;
+        let paths = &contrast.artifacts;
+        let m: Value = artifact::parse(
+            &dir.join(FILES[4]),
+            &paths[FILES[4]].sha256,
+            64 * 1024 * 1024,
+            |source| {
+                serde_json::from_reader(source)
+                    .map_err(|error| invalid(format!("{}: {error}", FILES[4])))
+            },
+        )?;
         check_metadata(&m, id).map_err(|e| invalid(format!("contrast_metadata.json: {e}")))?;
         let mut entries = BTreeMap::<String, Entry>::new();
         let mut seen = BTreeSet::new();
@@ -181,7 +196,11 @@ impl<M: AsRef<[GeneId]>> Reader<'_, M> {
         let mut selected = 0usize;
         let mut log_family = vec![];
         let mut adjusted_family = vec![];
-        rows(dir, FILES[0], TESTED, |r, line| {
+        rows(dir, &paths[FILES[0]], FILES[0], TESTED, |r, line| {
+            require(
+                entries.len() < self.maximum_tested,
+                "contrast exceeds input dimensions",
+            )?;
             let key = &r[0];
             require(
                 !key.is_empty()
@@ -305,7 +324,7 @@ impl<M: AsRef<[GeneId]>> Reader<'_, M> {
                     }
                     Mapping::Mapped(g) => {
                         mapping.mapped += 1;
-                        mapping.unannotated += usize::from(!self.annotated[g as usize]);
+                        mapping.unannotated += usize::from(self.db.postings(g).is_empty());
                         gene = Some(g);
                         candidates.push(Candidate {
                             id: g,
@@ -349,6 +368,7 @@ impl<M: AsRef<[GeneId]>> Reader<'_, M> {
         require(!entries.is_empty(), "empty all_tested_genes.tsv")?;
         rows(
             dir,
+            &paths[FILES[1]],
             FILES[1],
             "gene_id ora_eligible gsea_eligible",
             |r, _| {
@@ -369,7 +389,7 @@ impl<M: AsRef<[GeneId]>> Reader<'_, M> {
         let mut ranking = vec![];
         let mut previous: Option<(String, f64)> = None;
         let mut tied_adjacent_ranks = 0;
-        rows(dir, FILES[2], "gene_id score", |r, _| {
+        rows(dir, &paths[FILES[2]], FILES[2], "gene_id score", |r, _| {
             let e = entries
                 .get_mut(&r[0])
                 .ok_or_else(|| invalid("unknown ranked gene"))?;
@@ -396,15 +416,21 @@ impl<M: AsRef<[GeneId]>> Reader<'_, M> {
                 .all(|e| e.in_union == (e.ora || e.gsea) && e.ranked == e.gsea),
             "incomplete gene_universe.tsv or ranked_genes.tsv",
         )?;
-        rows(dir, FILES[3], "gene_id method stage reason", |r, _| {
-            let reason = expected
-                .remove(&(r[0].into(), r[1].into()))
-                .ok_or_else(|| invalid("duplicate or unexpected exclusion"))?;
-            require(
-                &r[2] == "eligibility" && r[3] == reason,
-                "incorrect exclusion reason or stage",
-            )
-        })?;
+        rows(
+            dir,
+            &paths[FILES[3]],
+            FILES[3],
+            "gene_id method stage reason",
+            |r, _| {
+                let reason = expected
+                    .remove(&(r[0].into(), r[1].into()))
+                    .ok_or_else(|| invalid("duplicate or unexpected exclusion"))?;
+                require(
+                    &r[2] == "eligibility" && r[3] == reason,
+                    "incorrect exclusion reason or stage",
+                )
+            },
+        )?;
         require(
             expected.is_empty() && m["exclusions"] == json!({"ora":totals[0],"gsea":totals[1]}),
             "inconsistent excluded_genes.tsv or exclusion counts",

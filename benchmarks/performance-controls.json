@@ -1,0 +1,1002 @@
+{
+  "baseline_first_smoke": {
+    "gsea": {
+      "analysis_ms": 108.98325,
+      "gene_set_count": 2000,
+      "groups": 1,
+      "maximum_effective_gene_set_size": 95,
+      "minimum_effective_gene_set_size": 16,
+      "permutations_per_size": 1000,
+      "seed": 0,
+      "threads": 1,
+      "universe_size": 20000,
+      "unresolved": 0,
+      "weight": 1.0,
+      "workload": "simple"
+    },
+    "ora": {
+      "build_ms": 222.558167,
+      "database_size_bytes": 2842908,
+      "dataset": "deterministic synthetic v1",
+      "foreground_size": 250,
+      "gene_sets": 4000,
+      "groups": 32,
+      "host_backend": "Neon",
+      "open_ms": 4.922125,
+      "ora_ms": 116.375125,
+      "save_ms": 40.183707999999996,
+      "threads_requested": 1,
+      "universe": 20000,
+      "validated_overlap_rows": 2560
+    }
+  },
+  "baseline_phase_probe": {
+    "description": "Temporary timing probes in an isolated source archive of 569a2513. Nanoseconds per phase. One worker. Counts include evidence. No code from that reader ships in the project.",
+    "gsea": {
+      "analysis_ms": 168.022583,
+      "gene_set_count": 2000,
+      "groups": 1,
+      "maximum_effective_gene_set_size": 95,
+      "minimum_effective_gene_set_size": 16,
+      "permutations_per_size": 1000,
+      "seed": 0,
+      "threads": 1,
+      "universe_size": 20000,
+      "unresolved": 0,
+      "weight": 1.0,
+      "workload": "simple"
+    },
+    "gsea_columns": [
+      "ranking",
+      "projection",
+      "inference",
+      "adjustment"
+    ],
+    "gsea_ns": [
+      442000,
+      1952917,
+      164789208,
+      69833
+    ],
+    "ora": {
+      "build_ms": 223.858042,
+      "database_size_bytes": 2842908,
+      "dataset": "deterministic synthetic v1",
+      "foreground_size": 250,
+      "gene_sets": 4000,
+      "groups": 32,
+      "host_backend": "Neon",
+      "open_ms": 5.237375,
+      "ora_ms": 128.536833,
+      "save_ms": 54.72025,
+      "threads_requested": 1,
+      "universe": 20000,
+      "validated_overlap_rows": 2560
+    },
+    "ora_columns": [
+      "projection",
+      "count_with_evidence",
+      "fisher",
+      "adjustment"
+    ],
+    "ora_ns": [
+      [
+        88328,
+        820701,
+        2529623,
+        753709
+      ],
+      [
+        84854,
+        771259,
+        2355257,
+        736042
+      ],
+      [
+        81984,
+        762465,
+        2353166,
+        728375
+      ],
+      [
+        79755,
+        712926,
+        2192899,
+        665375
+      ],
+      [
+        79905,
+        711452,
+        2180088,
+        681667
+      ],
+      [
+        76611,
+        720870,
+        2192449,
+        677167
+      ],
+      [
+        74808,
+        703800,
+        2087602,
+        663333
+      ],
+      [
+        73930,
+        700350,
+        2094859,
+        652166
+      ],
+      [
+        72857,
+        697731,
+        2064343,
+        677208
+      ],
+      [
+        74083,
+        706435,
+        2092609,
+        642500
+      ],
+      [
+        73647,
+        696513,
+        2058757,
+        640916
+      ],
+      [
+        75282,
+        701776,
+        2063584,
+        637916
+      ],
+      [
+        73997,
+        707914,
+        2084030,
+        692542
+      ],
+      [
+        72917,
+        744307,
+        2081980,
+        641375
+      ],
+      [
+        74631,
+        699555,
+        2060594,
+        649292
+      ],
+      [
+        72727,
+        698945,
+        2088294,
+        678250
+      ],
+      [
+        73249,
+        704663,
+        2075713,
+        651250
+      ],
+      [
+        74483,
+        718993,
+        2106741,
+        646041
+      ],
+      [
+        73222,
+        723056,
+        2090384,
+        643875
+      ],
+      [
+        73935,
+        704508,
+        2070597,
+        633750
+      ],
+      [
+        72386,
+        720676,
+        2083507,
+        653000
+      ],
+      [
+        81579,
+        755572,
+        2082494,
+        644083
+      ],
+      [
+        73851,
+        710156,
+        2088966,
+        667250
+      ],
+      [
+        73383,
+        725335,
+        2062898,
+        649250
+      ],
+      [
+        73572,
+        725503,
+        2101844,
+        649000
+      ],
+      [
+        71040,
+        723393,
+        2052147,
+        678584
+      ],
+      [
+        73621,
+        737693,
+        2093823,
+        693750
+      ],
+      [
+        75469,
+        730273,
+        2051545,
+        631291
+      ],
+      [
+        72830,
+        723862,
+        2090960,
+        637500
+      ],
+      [
+        72566,
+        723611,
+        2069075,
+        655417
+      ],
+      [
+        74274,
+        740268,
+        2072386,
+        662666
+      ],
+      [
+        71433,
+        737338,
+        2047145,
+        655583
+      ]
+    ]
+  },
+  "binary_sha256": "e38aa4adf6d1d64e11ae339cde19fad475e1665c161bc5c377c4261773158af0",
+  "bundle_replay": {
+    "binary_sha256": "e38aa4adf6d1d64e11ae339cde19fad475e1665c161bc5c377c4261773158af0",
+    "pbmc": {
+      "forced": {
+        "files": 18,
+        "profile": {
+          "bitmap_terms": 0,
+          "bundle_artifacts_verified": 45,
+          "bundle_input_seconds": 0.23622658200000002,
+          "correction_seconds": 4.1877999999999994e-05,
+          "counting_seconds": 5.5791e-05,
+          "eligible_terms": 162,
+          "estimated_gsea_worker_scratch_bytes": 147312,
+          "estimated_ora_peak_bytes": 2133364,
+          "evidence_seconds": 9.332e-06,
+          "fisher_seconds": 2.7500000000000004e-05,
+          "global_correction_seconds": 0.01020575,
+          "gsea_comparisons": 9,
+          "inference_seconds": 0.001640084,
+          "live_bytes": 540848,
+          "ora_comparisons": 9,
+          "peak_bytes": 28694696,
+          "peak_workers": 2,
+          "postings_scanned": 34,
+          "projection_cache_bytes": 55292,
+          "projection_cache_evictions": 0,
+          "projection_cache_hits": 8,
+          "projection_cache_misses": 1,
+          "projection_postings_scanned": 20,
+          "projection_seconds": 0.000628208,
+          "scratch_files": 165,
+          "scratch_live_bytes": 0,
+          "scratch_peak_bytes": 1521245,
+          "scratch_read_bytes": 1548541,
+          "scratch_written_bytes": 1548541,
+          "sorted_terms": 0,
+          "spilled_families": 2
+        },
+        "sha256": "7d1d2eb608ae64440d61f35f571cfa2d6a7e185bdff4b5b00f7bc89732375d25"
+      },
+      "global": {
+        "files": 18,
+        "profile": {
+          "bitmap_terms": 0,
+          "bundle_artifacts_verified": 45,
+          "bundle_input_seconds": 0.236944541,
+          "correction_seconds": 3.7336e-05,
+          "counting_seconds": 5.5792e-05,
+          "eligible_terms": 162,
+          "estimated_gsea_worker_scratch_bytes": 147312,
+          "estimated_ora_peak_bytes": 2133364,
+          "evidence_seconds": 7.206000000000001e-06,
+          "fisher_seconds": 2.425e-05,
+          "global_correction_seconds": 6.625e-06,
+          "gsea_comparisons": 9,
+          "inference_seconds": 0.0018088329999999997,
+          "live_bytes": 540848,
+          "ora_comparisons": 9,
+          "peak_bytes": 28680232,
+          "peak_workers": 2,
+          "postings_scanned": 34,
+          "projection_cache_bytes": 55292,
+          "projection_cache_evictions": 0,
+          "projection_cache_hits": 8,
+          "projection_cache_misses": 1,
+          "projection_postings_scanned": 20,
+          "projection_seconds": 0.000603127,
+          "scratch_files": 1,
+          "scratch_live_bytes": 0,
+          "scratch_peak_bytes": 1518659,
+          "scratch_read_bytes": 1518659,
+          "scratch_written_bytes": 1518659,
+          "sorted_terms": 0,
+          "spilled_families": 0
+        },
+        "sha256": "7d1d2eb608ae64440d61f35f571cfa2d6a7e185bdff4b5b00f7bc89732375d25"
+      },
+      "ordinary": {
+        "files": 18,
+        "profile": {
+          "bitmap_terms": 0,
+          "bundle_artifacts_verified": 45,
+          "bundle_input_seconds": 0.613005209,
+          "correction_seconds": 5.3293000000000006e-05,
+          "counting_seconds": 5.8541e-05,
+          "eligible_terms": 162,
+          "estimated_gsea_worker_scratch_bytes": 147312,
+          "estimated_ora_peak_bytes": 2133364,
+          "evidence_seconds": 7.621999999999999e-06,
+          "fisher_seconds": 3.4291e-05,
+          "global_correction_seconds": 0.0,
+          "gsea_comparisons": 9,
+          "inference_seconds": 0.0018157909999999998,
+          "live_bytes": 540848,
+          "ora_comparisons": 9,
+          "peak_bytes": 28739912,
+          "peak_workers": 2,
+          "postings_scanned": 34,
+          "projection_cache_bytes": 55292,
+          "projection_cache_evictions": 0,
+          "projection_cache_hits": 8,
+          "projection_cache_misses": 1,
+          "projection_postings_scanned": 20,
+          "projection_seconds": 0.000661167,
+          "scratch_files": 0,
+          "scratch_live_bytes": 0,
+          "scratch_peak_bytes": 0,
+          "scratch_read_bytes": 0,
+          "scratch_written_bytes": 0,
+          "sorted_terms": 0,
+          "spilled_families": 0
+        },
+        "sha256": "4ada26d97b7721f4f2f4756f741cabd034a9b1482ba1a957784ffbc7d3913862"
+      }
+    },
+    "pbmc-precise": {
+      "forced": {
+        "files": 18,
+        "profile": {
+          "bitmap_terms": 0,
+          "bundle_artifacts_verified": 45,
+          "bundle_input_seconds": 0.241027918,
+          "correction_seconds": 3.9166000000000004e-05,
+          "counting_seconds": 6.1584e-05,
+          "eligible_terms": 162,
+          "estimated_gsea_worker_scratch_bytes": 147312,
+          "estimated_ora_peak_bytes": 2133380,
+          "evidence_seconds": 7.792000000000001e-06,
+          "fisher_seconds": 3.0749e-05,
+          "global_correction_seconds": 0.011752958,
+          "gsea_comparisons": 9,
+          "inference_seconds": 0.001743542,
+          "live_bytes": 540848,
+          "ora_comparisons": 9,
+          "peak_bytes": 28694712,
+          "peak_workers": 2,
+          "postings_scanned": 34,
+          "projection_cache_bytes": 55292,
+          "projection_cache_evictions": 0,
+          "projection_cache_hits": 8,
+          "projection_cache_misses": 1,
+          "projection_postings_scanned": 20,
+          "projection_seconds": 0.0006651669999999999,
+          "scratch_files": 165,
+          "scratch_live_bytes": 0,
+          "scratch_peak_bytes": 1521247,
+          "scratch_read_bytes": 1548543,
+          "scratch_written_bytes": 1548543,
+          "sorted_terms": 0,
+          "spilled_families": 2
+        },
+        "sha256": "7d1d2eb608ae64440d61f35f571cfa2d6a7e185bdff4b5b00f7bc89732375d25"
+      },
+      "global": {
+        "files": 18,
+        "profile": {
+          "bitmap_terms": 0,
+          "bundle_artifacts_verified": 45,
+          "bundle_input_seconds": 0.24125121,
+          "correction_seconds": 4.108400000000001e-05,
+          "counting_seconds": 6.204e-05,
+          "eligible_terms": 162,
+          "estimated_gsea_worker_scratch_bytes": 147312,
+          "estimated_ora_peak_bytes": 2133380,
+          "evidence_seconds": 7.043e-06,
+          "fisher_seconds": 2.9125e-05,
+          "global_correction_seconds": 6.333e-06,
+          "gsea_comparisons": 9,
+          "inference_seconds": 0.001619376,
+          "live_bytes": 540848,
+          "ora_comparisons": 9,
+          "peak_bytes": 28680248,
+          "peak_workers": 2,
+          "postings_scanned": 34,
+          "projection_cache_bytes": 55292,
+          "projection_cache_evictions": 0,
+          "projection_cache_hits": 8,
+          "projection_cache_misses": 1,
+          "projection_postings_scanned": 20,
+          "projection_seconds": 0.000624125,
+          "scratch_files": 1,
+          "scratch_live_bytes": 0,
+          "scratch_peak_bytes": 1518658,
+          "scratch_read_bytes": 1518658,
+          "scratch_written_bytes": 1518658,
+          "sorted_terms": 0,
+          "spilled_families": 0
+        },
+        "sha256": "7d1d2eb608ae64440d61f35f571cfa2d6a7e185bdff4b5b00f7bc89732375d25"
+      },
+      "ordinary": {
+        "files": 18,
+        "profile": {
+          "bitmap_terms": 0,
+          "bundle_artifacts_verified": 45,
+          "bundle_input_seconds": 0.33216937600000007,
+          "correction_seconds": 4.1624e-05,
+          "counting_seconds": 5.7789999999999994e-05,
+          "eligible_terms": 162,
+          "estimated_gsea_worker_scratch_bytes": 147312,
+          "estimated_ora_peak_bytes": 2133380,
+          "evidence_seconds": 7.292e-06,
+          "fisher_seconds": 2.896e-05,
+          "global_correction_seconds": 0.0,
+          "gsea_comparisons": 9,
+          "inference_seconds": 0.00175775,
+          "live_bytes": 540848,
+          "ora_comparisons": 9,
+          "peak_bytes": 28739928,
+          "peak_workers": 2,
+          "postings_scanned": 34,
+          "projection_cache_bytes": 55292,
+          "projection_cache_evictions": 0,
+          "projection_cache_hits": 8,
+          "projection_cache_misses": 1,
+          "projection_postings_scanned": 20,
+          "projection_seconds": 0.0006539989999999999,
+          "scratch_files": 0,
+          "scratch_live_bytes": 0,
+          "scratch_peak_bytes": 0,
+          "scratch_read_bytes": 0,
+          "scratch_written_bytes": 0,
+          "sorted_terms": 0,
+          "spilled_families": 0
+        },
+        "sha256": "4ada26d97b7721f4f2f4756f741cabd034a9b1482ba1a957784ffbc7d3913862"
+      }
+    }
+  },
+  "cargo_checks": [
+    "fmt 0 cargo fmt --all -- --check",
+    "check 0 cargo check --workspace --all-targets --locked --offline",
+    "clippy 0 cargo clippy --workspace --all-targets --all-features --locked --offline -- -D warnings",
+    "clippy-nodefault 0 cargo clippy --workspace --all-targets --no-default-features --locked --offline -- -D warnings",
+    "debug 0 cargo test --workspace --all-features --locked --offline",
+    "nodefault 0 cargo test --workspace --no-default-features --locked --offline",
+    "release 0 cargo test --workspace --all-features --release --locked --offline",
+    "doctest 0 cargo test --workspace --doc --all-features --locked --offline",
+    "build 0 cargo build --release --bins --examples --locked --offline",
+    "doc 0 cargo doc --workspace --all-features --no-deps --locked --offline",
+    "diff 0 git diff --check"
+  ],
+  "fisher": {
+    "alternatives": [
+      "greater",
+      "less",
+      "two-sided"
+    ],
+    "max_absolute_log_bh_error": 1.1368683772161603e-12,
+    "max_absolute_log_p_error": 1.1368683772161603e-12,
+    "max_absolute_scipy_fisher_error": 4.440892098500626e-16,
+    "max_absolute_scipy_hypergeom_error": 4.440892098500626e-16,
+    "scenarios": 3,
+    "scipy_version": "1.18.1",
+    "tested_rows": 189,
+    "underflow_with_finite_log": 4
+  },
+  "go": {
+    "background": "genes with positive non-ND annotations in the pinned yeast GAF",
+    "build_process_seconds": 0.9345820419985102,
+    "collections": {
+      "go-bp": 4506,
+      "go-cc": 1043,
+      "go-mf": 2661
+    },
+    "database_bytes": 40999735,
+    "first_result": {
+      "adjusted_p": 4.6710251859523065e-238,
+      "collection": "go-cc",
+      "id": "GO:0022626",
+      "name": "cytosolic ribosome",
+      "overlap": 132
+    },
+    "foreground": "annotated yeast genes with symbols matching RP[LS] followed by a number and optional A or B",
+    "foreground_size": 132,
+    "ontology_terms": 48340,
+    "ora_process_seconds": 0.20696733400109224,
+    "release": "2026-08-05",
+    "resource_sha256": {
+      "gaf": "bea6d4453bb47db293d9103b73866801fe8e341975e5f8b5f3ca42053098d089",
+      "obo": "b08d45b268b8c24ccb2513dbbbc7d4df9f6521c099b413f79eb31e06e0fa3bcc"
+    },
+    "significant_terms": 50,
+    "species": "Saccharomyces cerevisiae",
+    "taxonomy_id": 559292,
+    "tested_genes": 7096,
+    "tested_terms": 2609,
+    "validated_propagated_terms": {
+      "GO:0002181": 207,
+      "GO:0003735": 238,
+      "GO:0005737": 5133
+    }
+  },
+  "independent_sensitivity": {
+    "400000": {
+      "binary_sha256": "e38aa4adf6d1d64e11ae339cde19fad475e1665c161bc5c377c4261773158af0",
+      "seed_range_inclusive": [
+        400000,
+        400127
+      ],
+      "trials": [
+        {
+          "attempts": 128,
+          "contrast": "c000001",
+          "mcse": 0.00020513676628390346,
+          "mean_p": 0.026758669180016112,
+          "outcomes": {
+            "estimated": 128
+          },
+          "relative_bias": -0.009660299083910862,
+          "resolved": 128,
+          "target": 0.027019687441858252,
+          "term": "Naive_CD4_T_cells",
+          "within_factor_three": 128
+        },
+        {
+          "attempts": 128,
+          "contrast": "c000002",
+          "mcse": 8.622461709564323e-08,
+          "mean_p": 5.780637855688726e-06,
+          "outcomes": {
+            "estimated": 128
+          },
+          "relative_bias": -0.013383620253752615,
+          "resolved": 128,
+          "target": 5.859053198747294e-06,
+          "term": "CD8_T_cells",
+          "within_factor_three": 128
+        },
+        {
+          "attempts": 128,
+          "contrast": "c000003",
+          "decimal_pairs": {
+            "balanced": 869,
+            "eligible": 55743302,
+            "extreme": 111,
+            "observed": 0.9997811975785865,
+            "p": 1.991270628352802e-06,
+            "pairs": 94016328,
+            "positive": 55743302
+          },
+          "mcse": 2.390939918631028e-08,
+          "mean_p": 1.9929030722758995e-06,
+          "outcomes": {
+            "estimated": 128
+          },
+          "reference_request_sha256": "48b0f6e96d420348bc84214c27a3ea77c812425ee64c4e2625a3da883c304e1d",
+          "relative_bias": 0.0008198001315611325,
+          "rescaled_pairs": {
+            "balanced": 869,
+            "eligible": 55744512,
+            "extreme": 111,
+            "observed": 0.9997811975785865,
+            "p": 1.991227405488813e-06,
+            "pairs": 94016328,
+            "positive": 55743643
+          },
+          "resolved": 128,
+          "target": 1.991270628352802e-06,
+          "term": "FCGR3A-positive_monocytes",
+          "within_factor_three": 128
+        },
+        {
+          "attempts": 128,
+          "contrast": "c000007",
+          "decimal_pairs": {
+            "balanced": 1591,
+            "eligible": 40248145,
+            "extreme": 2,
+            "observed": 1.0,
+            "p": 4.9691731134441105e-08,
+            "pairs": 94016328,
+            "positive": 40248145
+          },
+          "mcse": 8.102338887321582e-10,
+          "mean_p": 4.86207172248314e-08,
+          "outcomes": {
+            "estimated": 128
+          },
+          "reference_request_sha256": "4511c1df166e61afbe0e15f071d6c5e26f768ad0771cab22944046a72d0d453d",
+          "relative_bias": -0.02155316156549425,
+          "rescaled_pairs": {
+            "balanced": 1591,
+            "eligible": 40249722,
+            "extreme": 2,
+            "observed": 1.0,
+            "p": 4.968978419279517e-08,
+            "pairs": 94016328,
+            "positive": 40248131
+          },
+          "resolved": 128,
+          "target": 4.9691731134441105e-08,
+          "term": "B_cells",
+          "within_factor_three": 128
+        }
+      ]
+    },
+    "500000": {
+      "binary_sha256": "e38aa4adf6d1d64e11ae339cde19fad475e1665c161bc5c377c4261773158af0",
+      "seed_range_inclusive": [
+        500000,
+        500127
+      ],
+      "trials": [
+        {
+          "attempts": 128,
+          "contrast": "c000001",
+          "mcse": 0.00021917162001092508,
+          "mean_p": 0.026952150816720238,
+          "outcomes": {
+            "estimated": 128
+          },
+          "relative_bias": -0.002499533915162444,
+          "resolved": 128,
+          "target": 0.027019687441858252,
+          "term": "Naive_CD4_T_cells",
+          "within_factor_three": 128
+        },
+        {
+          "attempts": 128,
+          "contrast": "c000002",
+          "mcse": 1.0769180614902877e-07,
+          "mean_p": 5.882584911295245e-06,
+          "outcomes": {
+            "estimated": 128
+          },
+          "relative_bias": 0.004016299519687294,
+          "resolved": 128,
+          "target": 5.859053198747294e-06,
+          "term": "CD8_T_cells",
+          "within_factor_three": 128
+        },
+        {
+          "attempts": 128,
+          "contrast": "c000003",
+          "decimal_pairs": {
+            "balanced": 869,
+            "eligible": 55743302,
+            "extreme": 111,
+            "observed": 0.9997811975785865,
+            "p": 1.991270628352802e-06,
+            "pairs": 94016328,
+            "positive": 55743302
+          },
+          "mcse": 2.999785776166838e-08,
+          "mean_p": 2.005687223135544e-06,
+          "outcomes": {
+            "estimated": 128
+          },
+          "reference_request_sha256": "48b0f6e96d420348bc84214c27a3ea77c812425ee64c4e2625a3da883c304e1d",
+          "relative_bias": 0.00723989726834251,
+          "rescaled_pairs": {
+            "balanced": 869,
+            "eligible": 55744512,
+            "extreme": 111,
+            "observed": 0.9997811975785865,
+            "p": 1.991227405488813e-06,
+            "pairs": 94016328,
+            "positive": 55743643
+          },
+          "resolved": 128,
+          "target": 1.991270628352802e-06,
+          "term": "FCGR3A-positive_monocytes",
+          "within_factor_three": 128
+        },
+        {
+          "attempts": 128,
+          "contrast": "c000007",
+          "decimal_pairs": {
+            "balanced": 1591,
+            "eligible": 40248145,
+            "extreme": 2,
+            "observed": 1.0,
+            "p": 4.9691731134441105e-08,
+            "pairs": 94016328,
+            "positive": 40248145
+          },
+          "mcse": 7.794502447300152e-10,
+          "mean_p": 4.922995970514839e-08,
+          "outcomes": {
+            "estimated": 128
+          },
+          "reference_request_sha256": "4511c1df166e61afbe0e15f071d6c5e26f768ad0771cab22944046a72d0d453d",
+          "relative_bias": -0.009292721721515185,
+          "rescaled_pairs": {
+            "balanced": 1591,
+            "eligible": 40249722,
+            "extreme": 2,
+            "observed": 1.0,
+            "p": 4.968978419279517e-08,
+            "pairs": 94016328,
+            "positive": 40248131
+          },
+          "resolved": 128,
+          "target": 4.9691731134441105e-08,
+          "term": "B_cells",
+          "within_factor_three": 128
+        }
+      ]
+    }
+  },
+  "negative": {
+    "fail": 18,
+    "non-comparable": 7,
+    "pass": 42,
+    "unavailable": 0
+  },
+  "ora-cal": {
+    "correlated_null": {
+      "actual_replications": 128,
+      "empirical_fdr": {
+        "mean": 0.015625,
+        "monte_carlo_standard_error": 0.011004959288293975
+      },
+      "empirical_power": null,
+      "nominal_fdr": 0.05,
+      "numerical_failures": 0,
+      "seed": 1729,
+      "tested_rows": 7680,
+      "truth": "sixty true hypergeometric nulls"
+    },
+    "planted_signal": {
+      "actual_replications": 128,
+      "empirical_fdr": {
+        "mean": 0.002130681818181818,
+        "monte_carlo_standard_error": 0.0012204250650274693
+      },
+      "empirical_power": {
+        "mean": 1.0,
+        "monte_carlo_standard_error": 0.0
+      },
+      "nominal_fdr": 0.05,
+      "numerical_failures": 0,
+      "seed": 1730,
+      "tested_rows": 8960,
+      "truth": "ten enriched and sixty conservatively depleted terms"
+    }
+  },
+  "pbmc_oracle_sha256": "7ccdf609575d476c8dcbb966732b4209bfb8ef4fac570948ab5e59b1eefa84a9",
+  "python": {
+    "gseapy_version": "1.3.2",
+    "multilevel": {
+      "estimated_p": [
+        0.00015156677245705967,
+        0.00022845732037529446,
+        8.93493561894399e-05
+      ],
+      "estimates_order": [
+        "kira-enrichment",
+        "GSEApy",
+        "PyFgsea"
+      ],
+      "exact_positive_tail_probability": 0.00020024028834601522,
+      "gene_set_size": 4,
+      "native_evaluations": 95797,
+      "native_log_probability_standard_error": 0.06827802289485217,
+      "ranking_size": 24,
+      "seed_order": [
+        7,
+        19,
+        31
+      ],
+      "weight": 0
+    },
+    "pyfgsea_version": "0.2.0",
+    "weighted_simple": {
+      "comparisons": [
+        {
+          "es": [
+            -0.47354336790995366,
+            -0.47354336790995366,
+            -0.4735433679099537
+          ],
+          "gseapy_leading_edge_agreement": true,
+          "id": "DownMixed",
+          "leading_edge_size": 8,
+          "nes": [
+            -1.5312643323136348,
+            -1.5260521083496936,
+            -1.5219294673839192
+          ],
+          "nominal_p": [
+            0.049073610415623435,
+            0.05231914679545226,
+            0.047147147147147156
+          ],
+          "pyfgsea_estimator": "aligned expected log-error selected the simple estimator"
+        },
+        {
+          "es": [
+            0.24483735996760697,
+            0.24483735996760697,
+            0.24483735996760697
+          ],
+          "gseapy_leading_edge_agreement": true,
+          "id": "Spread",
+          "leading_edge_size": 3,
+          "nes": [
+            0.7629094343752368,
+            0.7642158707219837,
+            0.7568552722072808
+          ],
+          "nominal_p": [
+            0.7903711133400201,
+            0.7819,
+            0.7797383029341792
+          ],
+          "pyfgsea_estimator": "aligned expected log-error selected the simple estimator"
+        },
+        {
+          "es": [
+            0.5112919576481189,
+            0.511291957648119,
+            0.511291957648119
+          ],
+          "gseapy_leading_edge_agreement": true,
+          "id": "UpMixed",
+          "leading_edge_size": 9,
+          "nes": [
+            1.6586062036857643,
+            1.6642241323276414,
+            1.6670845370098952
+          ],
+          "nominal_p": [
+            0.021971437131728753,
+            0.022963258785942492,
+            0.02286341853035144
+          ],
+          "pyfgsea_estimator": "aligned expected log-error selected the simple estimator"
+        }
+      ],
+      "effective_set_sizes": [
+        16,
+        16,
+        14
+      ],
+      "estimates_order": [
+        "kira-enrichment",
+        "GSEApy",
+        "PyFgsea"
+      ],
+      "permutations_per_size": 20000,
+      "pyfgsea_nes_draws_per_size": 5000,
+      "ranking_size": 200,
+      "runtime_seconds": [
+        0.052492666989564896,
+        0.41457133399671875,
+        0.03614999999990687
+      ],
+      "seed_order": [
+        31,
+        13,
+        91
+      ],
+      "weight": 1
+    }
+  },
+  "reactome": {
+    "background": "human genes present in the pinned Reactome NCBI membership file",
+    "build_process_seconds": 0.20283845798985567,
+    "database_bytes": 1050048,
+    "foreground": "members of R-HSA-72702, selected as a mapping positive control",
+    "foreground_size": 59,
+    "ora_process_seconds": 0.021447958002681844,
+    "release": "98",
+    "resource_sha256": "f5d03a55946b4ecee0b3f13a98892f6f0cc8b3d145a1b94666aa7044e94638c2",
+    "significant_terms": 30,
+    "species": "Homo sapiens",
+    "target_adjusted_p": 5.39439932720158e-157,
+    "target_overlap": 59,
+    "tested_terms": 1226,
+    "total_gene_sets": 2337,
+    "universe_size": 11492,
+    "validated_memberships": {
+      "R-HSA-5368286": 87,
+      "R-HSA-72702": 59,
+      "R-HSA-72706": 113
+    }
+  },
+  "release_gate": {
+    "exit": 1,
+    "reported": [
+      "Release requirement adaptive_multilevel_gsea: experimental_route_specific_intervals_coverage_gate_failed",
+      "Release requirement hosted_release: gated_unverified",
+      "Release requirement competitor_biological_benchmarks: unmeasured",
+      "Release requirement linux_aarch64_neon: sealed_storage_and_ora_runtime_verified_full_matrix_pending",
+      "Release requirement windows_and_macos: macos_arm64_native_verified_windows_pending",
+      "Release requirement external_statistical_compatibility: synthetic_passed_pbmc3k_two_standard_budget_failures_high_precision_passed",
+      "Release requirement fdr_calibration: ora_calibration_and_gsea_simulations_executed",
+      "Release requirement security_and_fuzz_validation: local_asan_lsan_miri_and_dependency_checks_verified"
+    ]
+  },
+  "scg_commands": {
+    "fixture": 10,
+    "live": 26
+  },
+  "strict": {
+    "fail": 0,
+    "non-comparable": 7,
+    "pass": 60,
+    "unavailable": 0
+  },
+  "studies": {
+    "baseline": {
+      "exit": 0,
+      "peak_rss_bytes": 29687808,
+      "seconds": 25.128291417000582
+    },
+    "fdr": {
+      "exit": 0,
+      "peak_rss_bytes": 30982144,
+      "seconds": 160.5173898750072
+    },
+    "holdout-100000": {
+      "exit": 1,
+      "peak_rss_bytes": 30703616,
+      "seconds": 103.16379862501344
+    },
+    "holdout-200000": {
+      "exit": 1,
+      "peak_rss_bytes": 30916608,
+      "seconds": 103.34491095799603
+    }
+  }
+}

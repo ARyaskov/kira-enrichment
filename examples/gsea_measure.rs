@@ -64,10 +64,17 @@ fn simple_run(
         ..GseaOptions::default()
     };
     let start = Instant::now();
-    let results = gsea(db, ranking, universe, &options)?;
+    let (results, profile) = kira_enrichment::gsea::gsea_profiled(
+        db,
+        ranking,
+        universe,
+        &options,
+        kira_enrichment::gsea::Projection::Auto,
+        kira_enrichment::gsea::EdgePolicy::All,
+    )?;
     let elapsed_ms = start.elapsed().as_secs_f64() * 1_000.0;
     Ok(json!({
-        "workload": "simple",
+        "workload":"simple","profile":profile,
         "analysis_ms": elapsed_ms,
         "universe_size": universe.len(),
         "groups": 1,

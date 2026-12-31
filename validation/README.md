@@ -79,3 +79,15 @@ python3 -B validation/summarize_gsea_recheck.py "$WORK" "$WORK"
 ```
 
 If present, the reduction includes optional driver exit codes, elapsed times and peak RSS from `$WORK/measurements.json`. The last command also reads `baseline.json` from the independent tests above. It writes two reduced reports with every coverage decision and every failed reference comparison. It preserves the distinction between a completed study and a passed criterion. The input files contain the complete per-term metrics. The pair audit visits all pairs in bounded batches. The triple audit independently counts inclusive extremes on the decimal weights and the integer-rescaled weights. Run `validation/pbmc_tail_oracle.py --self-test` with Python for its small exact controls alone.
+
+## Performance regression checks
+
+Use [the paired driver](../docs/BENCHMARKS.md) to compare isolated release builds, including full JSON rows. Run the independent checks above with the same seed ranges, source checksums and settings for both builds. Preserve the two PBMC work directories, `baseline.json`, `holdout-100000.json`, `holdout-200000.json`, `followup.json` and `fdr.json` under each root.
+
+```bash
+python3 -B validation/performance_equivalence.py "$BEFORE" "$AFTER" > "$WORK/equivalence.json"
+cargo test --locked --test mapped_database --test execution_budget --test performance_cli
+(ulimit -n 16 && cargo test --locked --test execution_budget)
+```
+
+The verifier requires the two complete sets of eighteen PBMC outputs and compares every parsed field, including support and leading-edge order. It excludes only the execution-stage log and binary fingerprints from PBMC summaries. For calibration it removes timing and executable digest fields recursively. A successful equality check can preserve failed statistical criteria. See [the acceptance report](../docs/PERFORMANCE_VALIDATION.md).

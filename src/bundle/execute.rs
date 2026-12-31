@@ -1,8 +1,8 @@
 use super::*;
 use crate::{
-    GeneUniverse, OraOptions, OraResult,
+    GeneUniverse, OraEvidence, OraExecution, OraOptions, OraProjectionCache, OraResult,
+    execution::{EvidencePolicy, Execution, ExecutionOptions},
     gsea::{self, GseaOptions, GseaResult},
-    ora_batch, stats,
 };
 use std::time::Instant;
 
@@ -132,7 +132,7 @@ impl Options {
             .flat_map(|(_, o)| &o.collections)
             .chain(self.gsea.iter().flat_map(|o| &o.collections))
         {
-            if !db.sets().iter().any(|s| &s.collection == name) {
+            if db.collection_range(name).is_empty() {
                 return Err(invalid(format!("unknown collection {name}")));
             }
         }
@@ -140,69 +140,55 @@ impl Options {
     }
 }
 
-fn correct(groups: &mut [Comparison<'_>], options: &Options) -> Result<()> {
-    let mut ora = vec![];
-    let mut ranked = vec![];
-    for group in groups.iter() {
-        match &group.results {
-            Results::Ora(rows) => ora.extend(rows.iter().map(|r| r.log_p)),
-            Results::Gsea(rows) => ranked.extend(rows.iter().map(|r| r.log_p_value.unwrap_or(0.))),
-        }
-    }
-    if let Some((_, o)) = &options.ora {
-        stats::adjust(&mut ora, o.adjustment)?;
-    }
-    if let Some(o) = &options.gsea {
-        stats::adjust(&mut ranked, o.adjustment)?;
-    }
-    let (mut i, mut j) = (0, 0);
-    for group in groups {
-        match &mut group.results {
-            Results::Ora(rows) => {
-                group.family_size = ora.len();
-                for r in rows {
-                    r.log_adjusted_p = ora[i];
-                    r.adjusted_p = ora[i].exp();
-                    r.family_size = ora.len();
-                    i += 1;
-                }
-            }
-            Results::Gsea(rows) => {
-                group.family_size = ranked.len();
-                for r in rows {
-                    r.log_adjusted_p = r.log_p_value.map(|_| ranked[j]);
-                    r.adjusted_p = r.log_adjusted_p.map(f64::exp);
-                    j += 1;
-                }
-            }
-        }
-    }
-    Ok(())
-}
-
-/// Emit complete comparisons in manifest order. A sink must stage writes until success.
-/// Global adjustment delays emission and retains the selected results across contrasts.
-pub fn execute<'db, M: AsRef<[GeneId]> + Sync>(
+/// Emit complete comparisons in manifest order. A sink must stage writes
+/// until success. Uses default request-local resource limits.
+pub fn execute<'db, M: AsRef<[GeneId]> + Send + Sync>(
     root: &Path,
     db: &'db Database<M>,
     options: &Options,
+    emit: impl FnMut(Comparison<'db>) -> Result<()>,
+) -> Result<Validation> {
+    execute_with_execution(
+        root,
+        db,
+        options,
+        &Execution::new(&ExecutionOptions::default())?,
+        emit,
+    )
+}
+
+/// Stream local results and use bounded result replay for global adjustment.
+pub fn execute_with_execution<'db, M: AsRef<[GeneId]> + Send + Sync>(
+    root: &Path,
+    db: &'db Database<M>,
+    options: &Options,
+    execution: &Execution,
     mut emit: impl FnMut(Comparison<'db>) -> Result<()>,
 ) -> Result<Validation> {
     options.check(db)?;
-    let mut pending = vec![];
-    let mut publish = |group| {
-        if options.global {
-            pending.push(group);
-            Ok(())
-        } else {
-            emit(group)
-        }
+    db.validate()?;
+    let resident = db.resident_bytes();
+    let _database = execution.reserve("database resident index", resident)?;
+    let cache_limit = ((execution.available_bytes() / 16).min(8 * 1024 * 1024))
+        * usize::from(options.ora.is_some());
+    let projection_budget = execution.reserve("projection cache", cache_limit)?;
+    let mut cache = OraProjectionCache::new(cache_limit);
+    let mut global = options
+        .global
+        .then(|| global::Global::new(execution, options))
+        .transpose()?;
+    let policy = execution.options().evidence;
+    let cutoff = execution.options().significant_cutoff;
+    let mut publish = |group| match &mut global {
+        Some(global) => global.push(group),
+        None => emit(group),
     };
     let report = walk(
         root,
         db,
         options.strict_universe,
         &options.contrasts,
+        execution,
         |audit, genes, ranking| {
             let m = &audit.metadata;
             if let Some((selection, o)) = &options.ora {
@@ -217,12 +203,53 @@ pub fn execute<'db, M: AsRef<[GeneId]> + Sync>(
                     Direction::Down => &["down"],
                     Direction::Split => &["up", "down"],
                 };
-                let mut groups = vec![];
                 let mut ids: Vec<_> = genes.iter().map(|g| g.id).collect();
                 ids.sort_unstable();
+                let universe = if ids.is_empty() {
+                    None
+                } else {
+                    Some(GeneUniverse::new(db, ids.clone())?)
+                };
+                let mut projection = None;
+                let mut built_projection = false;
                 for &direction in directions {
                     let (foreground, excluded) = selection.select(&genes, direction)?;
-                    groups.push(Comparison {
+                    let (rows, threads_used) = match &universe {
+                        Some(universe) if !foreground.is_empty() => {
+                            if projection.is_none() {
+                                let misses = cache.profile().misses;
+                                projection = Some(cache.get(universe, o)?);
+                                built_projection = cache.profile().misses != misses;
+                            }
+                            let ora_execution = OraExecution {
+                                threads: options.ora_threads,
+                                memory_limit_bytes: execution
+                                    .available_bytes()
+                                    .saturating_add(resident),
+                                evidence: match policy {
+                                    EvidencePolicy::None => OraEvidence::None,
+                                    EvidencePolicy::Significant if !options.global => {
+                                        OraEvidence::Significant
+                                    }
+                                    _ => OraEvidence::All,
+                                },
+                                significant_cutoff: cutoff,
+                            };
+                            let (rows, profile) = projection.as_ref().unwrap().analyze(
+                                &foreground,
+                                o,
+                                &ora_execution,
+                            )?;
+                            execution.record_ora(&profile);
+                            if built_projection {
+                                execution.record_ora_projection(&profile);
+                                built_projection = false;
+                            }
+                            (rows, profile.workers)
+                        }
+                        _ => (Vec::new(), 0),
+                    };
+                    publish(Comparison {
                         metadata: m.clone(),
                         direction,
                         unavailable: m["availability"]["ora"]["reason"]
@@ -231,35 +258,11 @@ pub fn execute<'db, M: AsRef<[GeneId]> + Sync>(
                         universe: ids.clone(),
                         foreground,
                         excluded,
-                        threads_used: 0,
-                        seconds: 0.,
-                        family_size: 0,
-                        results: Results::Ora(vec![]),
-                    });
-                }
-                if !ids.is_empty() {
-                    let universe = GeneUniverse::new(db, ids)?;
-                    let jobs: Vec<_> = groups
-                        .iter()
-                        .filter(|g| !g.foreground.is_empty())
-                        .map(|g| (&universe, g.foreground.as_slice()))
-                        .collect();
-                    let workers = jobs.len().min(options.ora_threads);
-                    let rows = ora_batch(&jobs, o, options.ora_threads)?;
-                    for (group, rows) in groups
-                        .iter_mut()
-                        .filter(|g| !g.foreground.is_empty())
-                        .zip(rows)
-                    {
-                        group.family_size = rows.len();
-                        group.results = Results::Ora(rows);
-                        group.threads_used = workers;
-                    }
-                }
-                let seconds = start.elapsed().as_secs_f64();
-                for mut g in groups {
-                    g.seconds = seconds;
-                    publish(g)?;
+                        threads_used,
+                        seconds: start.elapsed().as_secs_f64(),
+                        family_size: rows.len(),
+                        results: Results::Ora(rows),
+                    })?;
                 }
             }
             if let Some(o) = &options.gsea {
@@ -269,17 +272,31 @@ pub fn execute<'db, M: AsRef<[GeneId]> + Sync>(
                     .map(str::to_owned);
                 let mut universe: Vec<_> = ranking.iter().map(|r| r.0).collect();
                 universe.sort_unstable();
-                let rows = if unavailable.is_some() {
-                    vec![]
+                let (rows, threads_used) = if unavailable.is_some() {
+                    (Vec::new(), 0)
                 } else {
-                    gsea::gsea(db, &ranking, &universe, o)?
+                    let mut budgeted = o.clone();
+                    budgeted.max_workspace_bytes = budgeted
+                        .max_workspace_bytes
+                        .min(execution.available_bytes());
+                    let evidence = match policy {
+                        EvidencePolicy::None => gsea::EdgePolicy::None,
+                        EvidencePolicy::Significant if !options.global => {
+                            gsea::EdgePolicy::Significant(cutoff)
+                        }
+                        _ => gsea::EdgePolicy::All,
+                    };
+                    let (rows, profile) = gsea::gsea_profiled(
+                        db,
+                        &ranking,
+                        &universe,
+                        &budgeted,
+                        gsea::Projection::Auto,
+                        evidence,
+                    )?;
+                    execution.record_gsea(&profile);
+                    (rows, profile.workers)
                 };
-                let count = rows
-                    .iter()
-                    .map(|r| r.effective_size)
-                    .collect::<BTreeSet<_>>()
-                    .len();
-                let threads_used = count.min(o.threads);
                 publish(Comparison {
                     metadata: m.clone(),
                     direction: "signed",
@@ -296,13 +313,47 @@ pub fn execute<'db, M: AsRef<[GeneId]> + Sync>(
             Ok(())
         },
     )?;
-    if options.global {
-        correct(&mut pending, options)?;
-        for group in pending {
-            emit(group)?;
-        }
+    let profile = cache.profile();
+    execution.record_projection_cache(
+        profile.hits,
+        profile.misses,
+        profile.evictions,
+        profile.bytes,
+    );
+    drop(cache);
+    drop(projection_budget);
+    if let Some(global) = global {
+        global.emit(db, |mut group| {
+            if policy == EvidencePolicy::Significant {
+                retain_significant_evidence(&mut group.results, cutoff);
+            }
+            emit(group)
+        })?;
     }
     Ok(report)
+}
+
+fn retain_significant_evidence(results: &mut Results<'_>, cutoff: f64) {
+    let significant = |log: f64| cutoff > 0.0 && log <= cutoff.ln();
+    match results {
+        Results::Ora(rows) => {
+            for row in rows {
+                if !significant(row.log_adjusted_p) {
+                    row.genes.clear();
+                    row.evidence_omitted = true;
+                }
+            }
+        }
+        Results::Gsea(rows) => {
+            for row in rows {
+                if !row.log_adjusted_p.is_some_and(significant) {
+                    row.leading_edge.clear();
+                    row.leading_edge_details.clear();
+                    row.evidence_omitted = true;
+                }
+            }
+        }
+    }
 }
 
 #[cfg(test)]

@@ -29,6 +29,8 @@ kira-enrichment db validate fixture.kenrich
 
 Imports include GMT, GMX, TERM2GENE/TERM2NAME, GO OBO with GAF 2.2, organism-specific KEGG gene links, and Reactome pathway mapping TSVs. The CLI maps aligned memberships when the operating system can verify file immutability and otherwise uses the owned reader. Build against locally acquired resources. See [knowledge resources](docs/KNOWLEDGE_RESOURCES.md), [identifiers](docs/GENE_IDENTIFIERS.md), and [licensing](docs/DATA_LICENSES.md).
 
+Version 0.2.0 uses only [KENRCH02](docs/KENRICH_FORMAT.md). Rebuild unsupported snapshots from their original resources. Inspection verifies the directory and summary. Use `db validate` to check the full payload and graph. Use `--db-access auto` for normal operation. Explicit `mapped` requires OS-verified immutability.
+
 ## Run ORA
 
 ```sh
@@ -57,11 +59,15 @@ kira-enrichment run --bundle tests/fixtures/scg --db fixture.kenrich \
   --method both --max-marker-padj 0.05 --direction split --min-size 1 \
   --seed 42 --strict-universe --out marker-enrichment
 
+printf 'group\tgenes\tuniverse\nA\tforeground.txt\ttests/fixtures/universe.tsv\nB\tforeground.txt\ttests/fixtures/universe.tsv\n' > groups.tsv
 kira-enrichment compare --manifest groups.tsv --db fixture.kenrich \
-  --scope global --threads 4 --out comparison
+  --scope global --threads 4 --memory-limit 512 --scratch-limit 4096 \
+  --profile-json compare-profile.json --out comparison
 ```
 
 For `compare`, use a TSV with `group`, `genes`, and `universe` columns. Paths are relative to the manifest. ORA can run each group separately or adjust one joint family across all groups. Use `kira-scg markers` or `kira-scg analyze` with `--export-enrichment`, `--taxonomy-id` and `--gene-id-namespace` to generate the complete bundle. ORA requires a marker probability cutoff. GSEA uses the full signed ranking independently of that cutoff. See [kira-scg interoperability](docs/INTEROPERABILITY_WITH_KIRA_SCG.md) and [comparative enrichment](docs/COMPARATIVE_ENRICHMENT.md).
+
+Use a fresh output directory. Full evidence is the default. `--evidence significant` retains support only after final adjustment and `--evidence none` marks it omitted. A reduced file cannot reconstruct missing support. Profiles report actual workers, backing and managed execution statistics separately from scientific output. See [execution limits](docs/EXECUTION.md), [the API](docs/LIBRARY_API.md) and [paired benchmark commands](docs/BENCHMARKS.md).
 
 ## Library
 

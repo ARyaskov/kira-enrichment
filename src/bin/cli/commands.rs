@@ -8,8 +8,10 @@ use std::{
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use kira_enrichment::{
     Database, DatabaseBuilder, Error, GeneId, GeneUniverse, MappedDatabase, Mapping, Memberships,
-    OraOptions, OraResult, Resource, Result, Species, gsea, hardware, interpretation, knowledge,
-    ora, ora_batch,
+    OraEvidence, OraExecution, OraOptions, OraProjectionCache, OraResult, Resource, Result,
+    Species,
+    execution::{AdjustmentFamily, EvidencePolicy, Execution, OccurrenceIndex, OraRecord, Spool},
+    gsea, hardware, interpretation, knowledge, ora_profiled,
     stats::{self, Adjustment, Alternative},
 };
 use serde::{Deserialize, Serialize};
@@ -17,6 +19,12 @@ use serde_json::{Value, json};
 
 use crate::input;
 mod bundle_cli;
+#[path = "commands/compare.rs"]
+mod compare;
+#[path = "commands/runtime.rs"]
+mod runtime;
+use runtime::{Publication, Runtime, write_occurrences};
+use std::time::Instant;
 
 #[derive(Parser)]
 #[command(
@@ -24,6 +32,8 @@ mod bundle_cli;
     about = "Offline functional enrichment for gene lists and complete rankings"
 )]
 pub struct Cli {
+    #[command(flatten)]
+    runtime: Runtime,
     #[command(subcommand)]
     command: Command,
 }
@@ -387,9 +397,6 @@ struct GseaArgs {
     permutations: usize,
     #[arg(long, default_value_t = 1)]
     threads: usize,
-    /// Estimated private null workspace in MiB, excluding the database and results.
-    #[arg(long, default_value_t = 512)]
-    memory_limit: usize,
     #[arg(long)]
     multilevel_particles: Option<usize>,
     #[arg(long)]
@@ -497,18 +504,31 @@ fn write_text(path: &Path, content: &str) -> Result<()> {
     Ok(())
 }
 
-fn checked_output(path: &Path) -> Result<()> {
-    if !path.exists() {
-        if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
-            fs::create_dir_all(parent)?;
+fn write_array<T>(mut out: impl Write, rows: impl IntoIterator<Item = Result<T>>) -> Result<()>
+where
+    T: Serialize,
+{
+    out.write_all(b"[")?;
+    for (i, row) in rows.into_iter().enumerate() {
+        if i != 0 {
+            out.write_all(b",")?;
         }
-        fs::create_dir(path)?;
-    } else if !path.is_dir() || path.read_dir()?.next().is_some() {
-        return Err(Error::Invalid(format!(
-            "output directory must be empty: {}",
-            path.display()
-        )));
+        serde_json::to_writer(&mut out, &row?)?;
     }
+    out.write_all(b"]")?;
+    out.flush()?;
+    Ok(())
+}
+
+fn stdout_rows(meta: Value, rows: impl IntoIterator<Item = Result<Value>>) -> Result<()> {
+    let mut out = BufWriter::new(io::stdout().lock());
+    let mut header = serde_json::to_vec(&meta)?;
+    header.pop();
+    out.write_all(&header)?;
+    out.write_all(b",\"results\":")?;
+    write_array(&mut out, rows)?;
+    out.write_all(b"}\n")?;
+    out.flush()?;
     Ok(())
 }
 
@@ -516,17 +536,17 @@ fn names<'a>(db: &'a MappedDatabase, genes: &[GeneId]) -> Vec<&'a str> {
     genes.iter().filter_map(|&id| db.gene(id)).collect()
 }
 
-fn provenance(query: &Query, db: &MappedDatabase, paths: &[(&str, &Path)]) -> Result<Value> {
+fn provenance(
+    query: &Query,
+    db: &MappedDatabase,
+    paths: &[(&str, &Path, Option<&str>)],
+) -> Result<Value> {
     let mut inputs = BTreeMap::new();
-    for &(key, path) in paths
-        .iter()
-        .chain(std::iter::once(&("database", query.db.as_path())))
-    {
-        let sha256 = if path == Path::new("-") {
-            None
-        } else {
-            Some(input::digest(path)?)
-        };
+    inputs.insert(
+        "database",
+        json!({"path":query.db,"sha256":db.file_sha256()}),
+    );
+    for &(key, path, sha256) in paths {
         inputs.insert(key, json!({"path": path, "sha256": sha256}));
     }
     Ok(json!({
@@ -543,7 +563,9 @@ fn provenance(query: &Query, db: &MappedDatabase, paths: &[(&str, &Path)]) -> Re
     }))
 }
 
-fn build(args: BuildArgs) -> Result<()> {
+fn build(args: BuildArgs, rt: &Runtime) -> Result<()> {
+    let exec = rt.execution()?;
+    let start = Instant::now();
     for path in [&args.genes, &args.gene_map].into_iter().flatten() {
         if path == Path::new("-") {
             return Err(Error::Invalid(
@@ -746,35 +768,50 @@ fn build(args: BuildArgs) -> Result<()> {
             "database build requires at least one imported gene set".into(),
         ));
     }
-    let database = builder.build()?;
+    let database = builder.build_budgeted(exec.available_bytes())?;
+    let _snapshot = exec.reserve("compiled database", database.resident_bytes())?;
+    let build_seconds = start.elapsed().as_secs_f64();
+    let save = Instant::now();
     database.save(&args.output)?;
-    print_json(&database.metadata())
+    let save_seconds = save.elapsed().as_secs_f64();
+    let meta = Database::inspect(&args.output)?;
+    rt.profile(json!({"build_seconds":build_seconds,"save_seconds":save_seconds,
+        "resident_bytes":database.resident_bytes(),"section_bytes":meta.section_bytes,"file_bytes":meta.file_bytes}))?;
+    print_json(&meta)
 }
 
-fn run_db(command: DbCommand) -> Result<()> {
+fn run_db(command: DbCommand, rt: &Runtime) -> Result<()> {
+    let start = Instant::now();
     match command {
-        DbCommand::Build(args) => build(*args),
+        DbCommand::Build(args) => build(*args, rt),
         DbCommand::Inspect { path } | DbCommand::List { path } => {
-            print_json(&Database::inspect(path)?)
+            let db = Database::open_selective(path, &rt.db_access, "summary")?;
+            rt.profile(json!({"verified_sections":db.verified_sections(),"actual":db.access_mode(),"requested":rt.db_access,"fallback":db.access_fallback(),"open_seconds":start.elapsed().as_secs_f64()}))?;
+            print_json(&db.metadata())
         }
-        DbCommand::Validate { path } => print_json(&Database::open_prefer_mapped(path)?.metadata()),
+        DbCommand::Validate { path } => {
+            let run = rt.open(&path)?;
+            run.db.validate()?;
+            run.report(json!({"verification":"exhaustive"}))?;
+            print_json(&run.db.metadata())
+        }
         DbCommand::Export { path } => {
-            let db = Database::open_prefer_mapped(path)?;
-            let sets: Vec<_> = db
-                .sets()
-                .iter()
-                .map(|s| {
-                    json!({
-                        "collection": s.collection, "id": s.id, "name": s.name,
-                        "description": s.description, "genes": names(&db, &s.members),
-                    })
-                })
-                .collect();
-            print_json(&json!({"database": db.metadata(), "sets": sets}))
+            let db = Database::open_selective(path, &rt.db_access, "forward")?;
+            let mut out = BufWriter::new(io::stdout().lock());
+            out.write_all(b"{\"database\":")?;
+            serde_json::to_writer(&mut out, &db.metadata())?;
+            out.write_all(b",\"sets\":")?;
+            write_array(&mut out, db.sets().iter().map(|s|Ok(json!({
+                "collection":s.collection,"id":s.id,"name":s.name,"description":s.description,
+                "genes":s.members.iter().map(|&id|db.gene(id)).collect::<Vec<_>>()
+            }))))?;
+            out.write_all(b"}\n")?;
+            out.flush()?;
+            Ok(())
         }
         DbCommand::Compare { left, right } => {
-            let a = Database::open_prefer_mapped(left)?;
-            let b = Database::open_prefer_mapped(right)?;
+            let a = Database::open_selective(left, &rt.db_access, "forward")?;
+            let b = Database::open_selective(right, &rt.db_access, "forward")?;
             if a.species().taxonomy_id != b.species().taxonomy_id
                 || a.species().canonical_namespace != b.species().canonical_namespace
             {
@@ -782,48 +819,79 @@ fn run_db(command: DbCommand) -> Result<()> {
                     "database comparison requires the same taxon and canonical namespace".into(),
                 ));
             }
-            let keyed = |sets: &[kira_enrichment::GeneSet<Memberships>]| {
-                sets.iter()
-                    .map(|s| (s.collection.clone(), s.id.clone()))
-                    .collect::<BTreeSet<_>>()
-            };
-            let left_keys = keyed(a.sets());
-            let right_keys = keyed(b.sets());
-            let changed: Vec<_> = left_keys
-                .intersection(&right_keys)
-                .filter(|(collection, term)| {
-                    let left = find_set(&a, collection, term).unwrap();
-                    let right = find_set(&b, collection, term).unwrap();
-                    left.name != right.name
-                        || left.description != right.description
-                        || names(&a, &left.members) != names(&b, &right.members)
-                })
-                .collect();
-            print_json(&json!({
-                "left": a.metadata(), "right": b.metadata(),
-                "removed": left_keys.difference(&right_keys).collect::<Vec<_>>(),
-                "added": right_keys.difference(&left_keys).collect::<Vec<_>>(),
-                "changed": changed,
-            }))
+            let mut x = a.sets().iter().peekable();
+            let mut y = b.sets().iter().peekable();
+            let mut removed = Vec::new();
+            let mut added = Vec::new();
+            let mut changed = Vec::new();
+            while let (Some(&l), Some(&r)) = (x.peek(), y.peek()) {
+                let left = (&l.collection, &l.id);
+                let right = (&r.collection, &r.id);
+                match left.cmp(&right) {
+                    std::cmp::Ordering::Less => {
+                        removed.push(left);
+                        x.next();
+                    }
+                    std::cmp::Ordering::Greater => {
+                        added.push(right);
+                        y.next();
+                    }
+                    std::cmp::Ordering::Equal => {
+                        if l.name != r.name
+                            || l.description != r.description
+                            || l.members
+                                .iter()
+                                .map(|&id| a.gene(id))
+                                .ne(r.members.iter().map(|&id| b.gene(id)))
+                        {
+                            changed.push(left);
+                        }
+                        x.next();
+                        y.next();
+                    }
+                }
+            }
+            removed.extend(x.map(|s| (&s.collection, &s.id)));
+            added.extend(y.map(|s| (&s.collection, &s.id)));
+            print_json(
+                &json!({"left":a.metadata(),"right":b.metadata(),"removed":removed,"added":added,"changed":changed}),
+            )
         }
     }
 }
 
-fn find_set<'a>(
-    db: &'a MappedDatabase,
+fn search_set<'a>(
+    sets: &'a [kira_enrichment::GeneSet<Memberships>],
     collection: &str,
     term: &str,
 ) -> Result<&'a kira_enrichment::GeneSet<Memberships>> {
-    let pos = db
-        .sets()
+    let pos = sets
         .binary_search_by(|set| (set.collection.as_str(), set.id.as_str()).cmp(&(collection, term)))
         .map_err(|_| Error::Invalid(format!("unknown term {collection}/{term}")))?;
-    Ok(&db.sets()[pos])
+    Ok(&sets[pos])
+}
+
+fn ordinal(db: &MappedDatabase, collection: &str, id: &str) -> Result<usize> {
+    db.sets()
+        .binary_search_by(|s| (s.collection.as_str(), s.id.as_str()).cmp(&(collection, id)))
+        .map_err(|_| Error::Invalid("unknown result term".into()))
+}
+
+fn omit_edges(row: &mut gsea::GseaResult, rt: &Runtime, fdr: f64) {
+    if !rt.keep(fdr > 0. && row.log_adjusted_p.is_some_and(|p| p <= fdr.ln())) {
+        row.evidence_omitted = true;
+        row.leading_edge = Vec::new();
+        row.leading_edge_details = Vec::new();
+    }
 }
 
 fn ora_row(db: &MappedDatabase, row: &OraResult<'_>) -> Value {
     let mut value = json!(row);
-    value["genes"] = json!(names(db, &row.genes));
+    value["genes"] = if row.evidence_omitted {
+        Value::Null
+    } else {
+        json!(names(db, &row.genes))
+    };
     value
 }
 
@@ -835,23 +903,40 @@ fn write_ora_evidence(
     out: &Path,
     db: &MappedDatabase,
     group: GroupView<'_, '_>,
-    rows: &[Value],
     fdr: f64,
     threshold: f64,
 ) -> Result<()> {
-    let themes = interpretation::simplify(db, group.rows, fdr, threshold)?;
-    let network = interpretation::network(db, group.rows, fdr, threshold)?;
-    let report = interpretation::report_html(db, group.rows, fdr, threshold)?;
-    let evidence = interpretation::interpret(db, group.rows, fdr)?;
-    write_json(&out.join("results.json"), &rows)?;
+    write_array(
+        file_writer(&out.join("results.json"))?,
+        group.rows.iter().map(|row| Ok(ora_row(db, row))),
+    )?;
     let result = group.rows;
     let groups = [group];
     write_ora_table(&out.join("all_tested_terms.tsv"), db, &groups, None)?;
     write_ora_table(&out.join("significant_terms.tsv"), db, &groups, Some(fdr))?;
+    if result.iter().any(|r| r.evidence_omitted) {
+        return Ok(());
+    }
+    let themes = interpretation::simplify(db, result, fdr, threshold)?;
     write_json(&out.join("functional_themes.json"), &themes)?;
-    write_text(&out.join("interpretation.md"), &evidence)?;
-    write_text(&out.join("enrichment.graphml"), &network.to_graphml())?;
-    write_text(&out.join("report.html"), &report)?;
+    write_text(
+        &out.join("interpretation.md"),
+        &interpretation::interpret(db, result, fdr)?,
+    )?;
+    interpretation::write_network_graphml(
+        file_writer(&out.join("enrichment.graphml"))?,
+        db,
+        result,
+        fdr,
+        threshold,
+    )?;
+    interpretation::write_ora_report(
+        file_writer(&out.join("report.html"))?,
+        db,
+        result,
+        fdr,
+        threshold,
+    )?;
     write_text(
         &out.join("dotplot.svg"),
         &interpretation::dotplot_svg(db, result, fdr)?,
@@ -859,33 +944,55 @@ fn write_ora_evidence(
     Ok(())
 }
 
-fn checked_ora(analysis: &Analysis, options: &OraArgs, path: &Path) -> Result<()> {
+fn checked_ora(analysis: &Analysis, options: &OraArgs, path: &Path, rt: &Runtime) -> Result<()> {
     options.check()?;
     input::require_one_stdin(&[&analysis.universe, path])?;
-    let db = Database::open_prefer_mapped(&analysis.query.db)?;
-    let ns = namespace(&analysis.query, &db);
-    let universe = GeneUniverse::new(&db, genes(&db, ns, &analysis.universe)?)?;
-    let result = ora(&universe, &genes(&db, ns, path)?, &options.options())?;
+    let run = rt.open(&analysis.query.db)?;
+    let db = &run.db;
+    let ns = namespace(&analysis.query, db);
+    let bg = load_genes(&run, ns, &analysis.universe)?;
+    let universe = GeneUniverse::new(db, bg.rows)?;
+    let fg = load_genes(&run, ns, path)?;
+    let foreground = fg.rows;
+    let settings = rt.ora(
+        options.threads,
+        run.exec.available_bytes() + db.resident_bytes(),
+        false,
+        options.fdr,
+    );
+    let (result, profile) = ora_profiled(&universe, &foreground, &options.options(), &settings)?;
+    let _scratch = run.exec.reserve(
+        "ORA query",
+        profile
+            .estimated_peak_bytes
+            .saturating_sub(db.resident_bytes()),
+    )?;
+    let start = Instant::now();
     let mut info = provenance(
         &analysis.query,
-        &db,
-        &[("universe", &analysis.universe), ("foreground", path)],
+        db,
+        &[
+            ("universe", &analysis.universe, bg.sha256.as_deref()),
+            ("foreground", path, fg.sha256.as_deref()),
+        ],
     )?;
     info["analysis"] = ora_metadata(options);
     info["threads"] = json!(options.threads);
-    info["threads_used"] = json!(1);
-    let rows: Vec<_> = result.iter().map(|r| ora_row(&db, r)).collect();
+    info["threads_used"] = json!(profile.workers);
+    run.annotate(&mut info);
+    let hashing = start.elapsed().as_secs_f64();
+    let start = Instant::now();
     if let Some(out) = &analysis.out {
-        checked_output(out)?;
+        let publication = Publication::new(out)?;
+        let out = &*publication;
         write_ora_evidence(
             out,
-            &db,
-            GroupResult::single(&result),
-            &rows,
+            db,
+            GroupView::single(&result),
             options.fdr,
             options.similarity_threshold,
         )?;
-        write_universe(out, &db, &universe)?;
+        write_universe(out, db, &universe)?;
         write_provenance(out, "ora", &info)?;
         write_json(
             &out.join("summary.json"),
@@ -895,9 +1002,15 @@ fn checked_ora(analysis: &Analysis, options: &OraArgs, path: &Path) -> Result<()
                 "universe_size": universe.genes().len(),
                 "resource_count": db.resources().len(),
             }),
-        )
+        )?;
+        run.report(json!({"ora":profile,"hash_seconds":hashing,"output_seconds":start.elapsed().as_secs_f64()}))?;
+        publication.publish()
     } else {
-        print_json(&json!({"provenance": info, "results": rows}))
+        stdout_rows(
+            json!({"provenance":info}),
+            result.iter().map(|r| Ok(ora_row(db, r))),
+        )?;
+        run.report(json!({"ora":profile,"hash_seconds":hashing,"output_seconds":start.elapsed().as_secs_f64()}))
     }
 }
 
@@ -926,6 +1039,19 @@ struct SavedResult {
 }
 
 fn result_rows(input: &Path) -> Result<Value> {
+    let rows = load_rows(input)?;
+    if rows
+        .as_array()
+        .is_some_and(|rows| rows.iter().any(|r| r["evidence_omitted"] == true))
+    {
+        return Err(Error::Invalid(
+            "saved evidence was omitted. Repeat with --evidence all".into(),
+        ));
+    }
+    Ok(rows)
+}
+
+fn load_rows(input: &Path) -> Result<Value> {
     let document: Value = serde_json::from_reader(crate::input::reader(input)?)?;
     if document.is_array() {
         Ok(document)
@@ -941,14 +1067,23 @@ fn result_rows(input: &Path) -> Result<Value> {
     }
 }
 
-fn evidence(args: EvidenceArgs, artifact: EvidenceArtifact) -> Result<()> {
-    let db = Database::open_prefer_mapped(&args.db)?;
+fn evidence(args: EvidenceArgs, artifact: EvidenceArtifact, rt: &Runtime) -> Result<()> {
+    let run = rt.open(&args.db)?;
+    let db = &run.db;
+    let _saved = if args.input != Path::new("-") {
+        Some(run.exec.reserve(
+            "saved evidence",
+            (fs::metadata(&args.input)?.len() as usize).saturating_mul(12),
+        )?)
+    } else {
+        None
+    };
     let saved: Vec<SavedResult> = serde_json::from_value(result_rows(&args.input)?)?;
     let mut seen = BTreeSet::new();
     let rows = saved
         .iter()
         .map(|row| {
-            let set = find_set(&db, &row.collection, &row.id)?;
+            let set = search_set(db.sets(), &row.collection, &row.id)?;
             let mut genes = row
                 .genes
                 .iter()
@@ -994,6 +1129,7 @@ fn evidence(args: EvidenceArgs, artifact: EvidenceArtifact) -> Result<()> {
                 log_p: row.log_p,
                 adjusted_p: row.adjusted_p,
                 log_adjusted_p: row.log_adjusted_p,
+                evidence_omitted: false,
                 family_size: row.family_size,
                 genes,
             })
@@ -1002,21 +1138,34 @@ fn evidence(args: EvidenceArgs, artifact: EvidenceArtifact) -> Result<()> {
     let output = match artifact {
         EvidenceArtifact::Themes(method) => {
             let themes =
-                interpretation::simplify_with(&db, &rows, args.fdr, args.threshold, method)?;
+                interpretation::simplify_with(db, &rows, args.fdr, args.threshold, method)?;
             return if let Some(path) = args.out {
                 write_json(&path, &themes)
             } else {
                 print_json(&themes)
             };
         }
-        EvidenceArtifact::Text => interpretation::interpret(&db, &rows, args.fdr)?,
-        EvidenceArtifact::Graph => {
-            interpretation::network(&db, &rows, args.fdr, args.threshold)?.to_graphml()
+        EvidenceArtifact::Text => interpretation::interpret(db, &rows, args.fdr)?,
+        EvidenceArtifact::Graph | EvidenceArtifact::Html => {
+            let mut writer: Box<dyn Write> = match args.out {
+                Some(path) => Box::new(file_writer(&path)?),
+                None => Box::new(BufWriter::new(io::stdout().lock())),
+            };
+            if matches!(artifact, EvidenceArtifact::Graph) {
+                interpretation::write_network_graphml(
+                    &mut writer,
+                    db,
+                    &rows,
+                    args.fdr,
+                    args.threshold,
+                )?;
+            } else {
+                interpretation::write_ora_report(&mut writer, db, &rows, args.fdr, args.threshold)?;
+            }
+            writer.flush()?;
+            return Ok(());
         }
-        EvidenceArtifact::Html => {
-            interpretation::report_html(&db, &rows, args.fdr, args.threshold)?
-        }
-        EvidenceArtifact::Svg => interpretation::dotplot_svg(&db, &rows, args.fdr)?,
+        EvidenceArtifact::Svg => interpretation::dotplot_svg(db, &rows, args.fdr)?,
     };
     if let Some(path) = args.out {
         write_text(&path, &output)
@@ -1083,13 +1232,6 @@ fn write_universe(
     )
 }
 
-struct GroupResult<'a> {
-    group: String,
-    reference: String,
-    direction: String,
-    rows: Vec<OraResult<'a>>,
-}
-
 struct GroupView<'a, 'db> {
     group: &'a str,
     reference: &'a str,
@@ -1097,22 +1239,13 @@ struct GroupView<'a, 'db> {
     rows: &'a [OraResult<'db>],
 }
 
-impl<'db> GroupResult<'db> {
+impl<'db> GroupView<'_, 'db> {
     fn single<'a>(rows: &'a [OraResult<'db>]) -> GroupView<'a, 'db> {
         GroupView {
             group: "",
             reference: "",
             direction: "",
             rows,
-        }
-    }
-
-    fn view(&self) -> GroupView<'_, 'db> {
-        GroupView {
-            group: &self.group,
-            reference: &self.reference,
-            direction: &self.direction,
-            rows: &self.rows,
         }
     }
 }
@@ -1123,6 +1256,14 @@ fn write_ora_table(
     groups: &[GroupView<'_, '_>],
     cutoff: Option<f64>,
 ) -> Result<()> {
+    let mut writer = ora_header(path)?;
+    append_ora(&mut writer, path, db, groups, cutoff)?;
+    writer.flush()?;
+    Ok(())
+}
+
+type Table = csv::Writer<BufWriter<fs::File>>;
+fn ora_header(path: &Path) -> Result<Table> {
     let mut writer = csv::WriterBuilder::new()
         .delimiter(b'\t')
         .from_writer(file_writer(path)?);
@@ -1154,6 +1295,16 @@ fn write_ora_table(
             "overlap_genes_json",
         ])
         .map_err(error)?;
+    Ok(writer)
+}
+fn append_ora(
+    writer: &mut Table,
+    path: &Path,
+    db: &MappedDatabase,
+    groups: &[GroupView<'_, '_>],
+    cutoff: Option<f64>,
+) -> Result<()> {
+    let error = |e| input::csv_error(path, e);
     for group in groups {
         for row in group.rows {
             if cutoff.is_some_and(|cutoff| !significant(row, cutoff)) {
@@ -1188,62 +1339,16 @@ fn write_ora_table(
                     row.adjusted_p.to_string(),
                     row.log_adjusted_p.to_string(),
                     row.family_size.to_string(),
-                    serde_json::to_string(&names(db, &row.genes))?,
+                    if row.evidence_omitted {
+                        "null".into()
+                    } else {
+                        serde_json::to_string(&names(db, &row.genes))?
+                    },
                 ])
                 .map_err(error)?;
         }
     }
-    writer.flush()?;
     Ok(())
-}
-
-fn group_output(
-    out: Option<&Path>,
-    db: &MappedDatabase,
-    groups: &[GroupResult<'_>],
-    info: &Value,
-    fdr: f64,
-    stage: &str,
-) -> Result<()> {
-    let results: Vec<_> = groups
-        .iter()
-        .map(|group| {
-            json!({
-                "group": group.group, "reference": group.reference, "direction": group.direction,
-                "results": group.rows.iter().map(|row| ora_row(db, row)).collect::<Vec<_>>(),
-            })
-        })
-        .collect();
-    if let Some(out) = out {
-        checked_output(out)?;
-        let views: Vec<_> = groups.iter().map(GroupResult::view).collect();
-        write_ora_table(&out.join("pathway_by_group.tsv"), db, &views, None)?;
-        write_ora_table(&out.join("significant_terms.tsv"), db, &views, Some(fdr))?;
-        write_json(&out.join("results.json"), &results)?;
-        write_provenance(out, stage, info)?;
-        let mut per_pathway = BTreeMap::<_, Vec<_>>::new();
-        for (index, group) in groups.iter().enumerate() {
-            for row in group.rows.iter().filter(|row| significant(row, fdr)) {
-                per_pathway
-                    .entry((row.collection, row.id))
-                    .or_default()
-                    .push(index);
-            }
-        }
-        let occurrence: Vec<_> = per_pathway.into_iter().map(|((collection, id), indices)| json!({
-            "collection": collection, "id": id,
-            "groups": indices.iter().map(|&i| json!({
-                "group": groups[i].group, "reference": groups[i].reference, "direction": groups[i].direction
-            })).collect::<Vec<_>>(),
-        })).collect();
-        write_json(
-            &out.join("significant_pathway_occurrence.json"),
-            &occurrence,
-        )?;
-        write_json(&out.join("summary.json"), &json!({"groups": groups.len()}))
-    } else {
-        print_json(&json!({"provenance": info, "groups": results}))
-    }
 }
 
 struct ManifestGroup {
@@ -1252,8 +1357,13 @@ struct ManifestGroup {
     universe: PathBuf,
 }
 
-fn read_manifest(manifest: &Path, signal_type: &str) -> Result<Vec<ManifestGroup>> {
-    let mut table = input::table(manifest)?;
+fn read_manifest(
+    manifest: &Path,
+    signal_type: &str,
+    exec: &Execution,
+) -> Result<input::Loaded<ManifestGroup>> {
+    let (mut table, hash) = input::hashed_table(manifest)?;
+    let mut allocation = exec.reserve("comparison metadata", 0)?;
     let mut rows = table.records();
     let header = rows
         .next()
@@ -1268,6 +1378,12 @@ fn read_manifest(manifest: &Path, signal_type: &str) -> Result<Vec<ManifestGroup
     let mut groups = Vec::new();
     for row in rows {
         let row = row.map_err(|error| input::csv_error(manifest, error))?;
+        allocation.grow(
+            "comparison metadata",
+            2048usize
+                .saturating_add(row.as_slice().len().saturating_mul(8))
+                .saturating_add(directory.as_os_str().len().saturating_mul(6)),
+        )?;
         let label = &row[group];
         if label.trim().is_empty()
             || !labels.insert(label.to_owned())
@@ -1292,150 +1408,73 @@ fn read_manifest(manifest: &Path, signal_type: &str) -> Result<Vec<ManifestGroup
         ));
     }
     groups.sort_unstable_by(|a, b| a.name.cmp(&b.name));
-    Ok(groups)
+    Ok(input::Loaded {
+        rows: groups,
+        sha256: hash.finish(),
+        allocation,
+    })
 }
 
-fn group_inputs(group: &ManifestGroup, signal_type: &str) -> Result<Value> {
-    Ok(json!({
-        signal_type: {"path": group.signal, "sha256": input::digest(&group.signal)?},
-        "universe": {"path": group.universe, "sha256": input::digest(&group.universe)?},
-    }))
-}
-
-fn compare(
-    query: Query,
-    options: OraArgs,
-    manifest: PathBuf,
-    out: Option<PathBuf>,
-    scope: CompareScope,
-) -> Result<()> {
-    options.check()?;
-    if matches!(scope, CompareScope::Global)
-        && matches!(options.adjust_scope, OraScope::PerCollection)
-    {
-        return Err(Error::Invalid(
-            "global comparison cannot use per-collection adjustment".into(),
-        ));
-    }
-    let db = Database::open_prefer_mapped(&query.db)?;
-    let ns = namespace(&query, &db);
-    let groups = read_manifest(&manifest, "genes")?;
-    let mut planned = Vec::new();
-    let mut universes = BTreeMap::new();
-    let mut sources = BTreeMap::new();
-    let engine = options.options();
-    for group in &groups {
-        if !universes.contains_key(&group.universe) {
-            let universe = GeneUniverse::new(&db, genes(&db, ns, &group.universe)?)?;
-            universes.insert(group.universe.clone(), universe);
-        }
-        planned.push(genes(&db, ns, &group.signal)?);
-        sources.insert(group.name.clone(), group_inputs(group, "genes")?);
-    }
-    let jobs: Vec<_> = groups
-        .iter()
-        .zip(&planned)
-        .map(|(group, foreground)| (&universes[&group.universe], foreground.as_slice()))
-        .collect();
-    let batches = ora_batch(&jobs, &engine, options.threads)?;
-    let mut results: Vec<_> = groups
-        .into_iter()
-        .zip(batches)
-        .map(|(group, rows)| GroupResult {
-            group: group.name,
-            reference: String::new(),
-            direction: String::new(),
-            rows,
-        })
-        .collect();
-    let mut info = provenance(&query, &db, &[("manifest", &manifest)])?;
-    info["threads"] = json!(options.threads);
-    info["analysis"] = ora_metadata(&options);
-    info["group_inputs"] = json!(sources);
-    if matches!(scope, CompareScope::Global) {
-        let mut logs: Vec<_> = results
-            .iter()
-            .flat_map(|group| &group.rows)
-            .map(|r| r.log_p)
-            .collect();
-        stats::adjust(&mut logs, options.adjust)?;
-        let size = logs.len();
-        for (row, log) in results
-            .iter_mut()
-            .flat_map(|group| &mut group.rows)
-            .zip(logs)
-        {
-            row.adjusted_p = log.exp();
-            row.log_adjusted_p = log;
-            row.family_size = size;
-        }
-        for group in &mut results {
-            group.rows.sort_by(|a, b| {
-                a.log_adjusted_p
-                    .total_cmp(&b.log_adjusted_p)
-                    .then(a.log_p.total_cmp(&b.log_p))
-                    .then((a.collection, a.id).cmp(&(b.collection, b.id)))
-            });
-        }
-        info["analysis"]["adjustment_scope"] = json!("global");
-    }
-    group_output(
-        out.as_deref(),
-        &db,
-        &results,
-        &info,
-        options.fdr,
-        "comparative_enrichment",
-    )
-}
-
-fn resolved_ranking(
-    db: &MappedDatabase,
-    namespace: &str,
+fn load_genes(
+    run: &runtime::AnalysisRun<'_>,
+    ns: &str,
     path: &Path,
-) -> Result<Vec<(GeneId, f64)>> {
-    input::ranking(path)?
-        .into_iter()
-        .map(|(gene, score)| Ok((db.resolve_required(namespace, &gene)?, score)))
-        .collect()
+) -> Result<input::Loaded<GeneId>> {
+    input::resolved(path, &run.exec, false, |gene, _| {
+        run.db.resolve_required(ns, gene)
+    })
+}
+fn load_ranking(
+    run: &runtime::AnalysisRun<'_>,
+    ns: &str,
+    path: &Path,
+) -> Result<input::Loaded<(GeneId, f64)>> {
+    input::resolved(path, &run.exec, true, |gene, score| {
+        Ok((run.db.resolve_required(ns, gene)?, score))
+    })
 }
 
-fn gsea_rows(db: &MappedDatabase, results: &[gsea::GseaResult]) -> Result<Vec<Value>> {
-    let mut rows = Vec::with_capacity(results.len());
-    for row in results {
-        let set = find_set(db, &row.collection, &row.id)?;
-        let mut value = json!({
-            "id": row.id,
-            "collection": row.collection,
-            "name": set.name,
-            "original_size": row.original_size,
-            "effective_size": row.effective_size,
-            "ranking_size": row.ranking_size,
-            "es": row.es, "nes": row.nes, "normalization_denominator": row.normalization_denominator,
-            "p_value": row.p_value, "log_p_value": row.log_p_value,
-            "adjusted_p": row.adjusted_p, "log_adjusted_p": row.log_adjusted_p,
-            "permutations": row.permutations, "tail_samples": row.tail_samples, "extreme_samples": row.extreme_samples,
-            "monte_carlo_se": row.monte_carlo_se, "log_monte_carlo_se": row.log_monte_carlo_se,
-            "screen_extreme_samples": row.screen_extreme_samples,
-            "diagnostic_interval_method": row.diagnostic_interval_method(),
-            "diagnostic_log_lower": row.diagnostic_log_lower,
-            "diagnostic_log_upper": row.diagnostic_log_upper,
-            "zero_exceedance_upper_bound": row.zero_exceedance_upper_bound,
-            "levels": row.levels, "evaluations": row.evaluations, "reused_multilevel_estimate": row.reused_multilevel_estimate,
-            "multilevel_replicates_completed": row.multilevel_replicates_completed,
-            "multilevel_replicates_nonzero": row.multilevel_replicates_nonzero,
-            "tied_adjacent_ranks": row.tied_adjacent_ranks, "zero_weight_fallback": row.zero_weight_fallback,
-            "inference_route": row.inference_route, "computation_outcome": row.computation_outcome,
-            "uncertainty_reliability": row.uncertainty_reliability,
-            "adjusted_probability_underflow": row.adjusted_probability_underflow(),
-            "status": row.status.to_string()
-        });
+fn gsea_row(db: &MappedDatabase, row: &gsea::GseaResult) -> Result<Value> {
+    gsea_fields(db, row, true)
+}
+fn gsea_fields(db: &MappedDatabase, row: &gsea::GseaResult, evidence: bool) -> Result<Value> {
+    let set = search_set(db.sets(), &row.collection, &row.id)?;
+    let mut value = json!({
+        "id": row.id,
+        "collection": row.collection,
+        "name": set.name,
+        "original_size": row.original_size,
+        "effective_size": row.effective_size,
+        "ranking_size": row.ranking_size,
+        "es": row.es, "nes": row.nes, "normalization_denominator": row.normalization_denominator,
+        "p_value": row.p_value, "log_p_value": row.log_p_value,
+        "adjusted_p": row.adjusted_p, "log_adjusted_p": row.log_adjusted_p,
+        "permutations": row.permutations, "tail_samples": row.tail_samples, "extreme_samples": row.extreme_samples,
+        "monte_carlo_se": row.monte_carlo_se, "log_monte_carlo_se": row.log_monte_carlo_se,
+        "screen_extreme_samples": row.screen_extreme_samples,
+        "diagnostic_interval_method": row.diagnostic_interval_method(),
+        "diagnostic_log_lower": row.diagnostic_log_lower,
+        "diagnostic_log_upper": row.diagnostic_log_upper,
+        "zero_exceedance_upper_bound": row.zero_exceedance_upper_bound,
+        "levels": row.levels, "evaluations": row.evaluations, "reused_multilevel_estimate": row.reused_multilevel_estimate,
+        "multilevel_replicates_completed": row.multilevel_replicates_completed,
+        "multilevel_replicates_nonzero": row.multilevel_replicates_nonzero,
+        "tied_adjacent_ranks": row.tied_adjacent_ranks, "zero_weight_fallback": row.zero_weight_fallback,
+        "inference_route": row.inference_route, "computation_outcome": row.computation_outcome,
+        "uncertainty_reliability": row.uncertainty_reliability,
+        "adjusted_probability_underflow": row.adjusted_probability_underflow(),
+        "status": row.status.to_string()
+    });
+    if evidence {
         value["leading_edge"] = json!(row.leading_edge_details.iter().map(|gene| json!({
             "gene_id": db.gene(gene.id), "rank": gene.rank, "score": gene.score, "contribution": gene.contribution,
         })).collect::<Vec<_>>());
-        rows.push(value);
     }
-    Ok(rows)
+    if row.evidence_omitted {
+        value["leading_edge"] = Value::Null;
+        value["evidence_omitted"] = json!(true);
+    }
+    Ok(value)
 }
 
 fn gsea_diagnostics<'a>(rows: impl IntoIterator<Item = &'a gsea::GseaResult>) -> Value {
@@ -1460,146 +1499,7 @@ fn gsea_diagnostics<'a>(rows: impl IntoIterator<Item = &'a gsea::GseaResult>) ->
     })
 }
 
-fn gsea_workers(rows: &[gsea::GseaResult], requested: usize) -> usize {
-    let sizes: BTreeSet<_> = rows.iter().map(|row| row.effective_size).collect();
-    sizes.len().min(requested)
-}
-
-fn compare_rankings(args: CompareArgs, method: gsea::GseaMethod) -> Result<()> {
-    args.options.check()?;
-    if matches!(args.options.adjust_scope, OraScope::PerCollection)
-        || !matches!(args.options.alternative, Tail::Greater)
-    {
-        return Err(Error::Invalid(
-            "ranked comparison uses joint families and standard signed GSEA scores".into(),
-        ));
-    }
-    let db = Database::open_prefer_mapped(&args.query.db)?;
-    let ns = namespace(&args.query, &db);
-    let groups = read_manifest(&args.manifest, "ranking")?;
-    let global = matches!(args.scope, CompareScope::Global);
-    let options = gsea::GseaOptions {
-        min_size: args.options.min_size,
-        max_size: args.options.max_size,
-        collections: args.options.collections,
-        adjustment: if global {
-            Adjustment::None
-        } else {
-            args.options.adjust
-        },
-        threads: args.options.threads,
-        method,
-        seed: args.seed.unwrap_or(42),
-        weight: args.weight.unwrap_or(1.0),
-        permutations: args.permutations.unwrap_or(1000),
-        ..gsea::GseaOptions::default()
-    };
-    let mut analyses = Vec::new();
-    let mut sources = BTreeMap::new();
-    for group in &groups {
-        let universe = GeneUniverse::new(&db, genes(&db, ns, &group.universe)?)?;
-        let ranking = resolved_ranking(&db, ns, &group.signal)?;
-        analyses.push(gsea::gsea(&db, &ranking, universe.genes(), &options)?);
-        sources.insert(group.name.clone(), group_inputs(group, "ranking")?);
-    }
-    if global {
-        let mut family: Vec<_> = analyses
-            .iter()
-            .flatten()
-            .map(|row| row.log_p_value.unwrap_or(0.0))
-            .collect();
-        stats::adjust(&mut family, args.options.adjust)?;
-        for (row, log) in analyses.iter_mut().flatten().zip(family) {
-            row.log_adjusted_p = row.log_p_value.map(|_| log);
-            row.adjusted_p = row.log_adjusted_p.map(f64::exp).filter(|&p| p > 0.0);
-        }
-    }
-    let results = groups
-        .iter()
-        .zip(&analyses)
-        .map(|(group, rows)| Ok(json!({"group": group.name, "results": gsea_rows(&db, rows)?})))
-        .collect::<Result<Vec<_>>>()?;
-    let mut info = provenance(&args.query, &db, &[("manifest", &args.manifest)])?;
-    info["threads"] = json!(options.threads);
-    info["analysis"] = json!({
-        "method": format!("{method:?}"),
-        "requested_threads": options.threads,
-        "actual_threads_by_group": groups.iter().zip(&analyses)
-            .map(|(group, rows)| (&group.name, gsea_workers(rows, options.threads)))
-            .collect::<BTreeMap<_, _>>(),
-        "adjustment": format!("{:?}", args.options.adjust),
-        "adjustment_scope": if global { "global" } else { "per-group" },
-        "testing_family": "projected eligible term and group pairs, retaining unresolved hypotheses",
-        "min_size": options.min_size,
-        "max_size": options.max_size,
-        "collections": options.collections,
-        "weight": options.weight,
-        "inference_score_order": if options.weight == 0.0 { "integer-scaled running-sum order" } else { "weighted ES rounded to 2^-42" },
-        "permutations": options.permutations,
-        "seed": options.seed,
-        "fdr": args.options.fdr,
-    });
-    info["group_inputs"] = json!(sources);
-    let mut summary = gsea_diagnostics(analyses.iter().flatten());
-    summary["groups"] = json!(groups.len());
-    if let Some(out) = args.out {
-        checked_output(&out)?;
-        write_json(&out.join("results.json"), &results)?;
-        write_provenance(&out, "comparative_gsea", &info)?;
-        let path = out.join("pathway_by_group.tsv");
-        let mut writer = csv::WriterBuilder::new()
-            .delimiter(b'\t')
-            .from_writer(file_writer(&path)?);
-        writer
-            .write_record([
-                "group",
-                "collection",
-                "term_id",
-                "es",
-                "nes",
-                "log_p",
-                "log_adjusted_p",
-                "significant",
-                "status",
-                "inference_route",
-                "computation_outcome",
-                "uncertainty_reliability",
-                "adjusted_probability_underflow",
-            ])
-            .map_err(|error| input::csv_error(&path, error))?;
-        for (group, rows) in groups.iter().zip(&analyses) {
-            for row in rows {
-                let significant = args.options.fdr > 0.0
-                    && row
-                        .log_adjusted_p
-                        .is_some_and(|p| p <= args.options.fdr.ln());
-                writer
-                    .serialize((
-                        &group.name,
-                        &row.collection,
-                        &row.id,
-                        row.es,
-                        row.nes,
-                        row.log_p_value,
-                        row.log_adjusted_p,
-                        significant,
-                        row.status.to_string(),
-                        row.inference_route,
-                        row.computation_outcome,
-                        row.uncertainty_reliability,
-                        row.adjusted_probability_underflow(),
-                    ))
-                    .map_err(|error| input::csv_error(&path, error))?;
-            }
-        }
-        writer.flush()?;
-        write_json(&out.join("summary.json"), &summary)
-    } else {
-        print_json(&json!({"provenance": info, "summary": summary, "groups": results}))
-    }
-}
-
-fn run_gsea(args: GseaArgs, forced: Option<GseaMethod>) -> Result<()> {
+fn run_gsea(args: GseaArgs, forced: Option<GseaMethod>, rt: &Runtime) -> Result<()> {
     check_cutoff(args.fdr)?;
     if forced.is_some() && args.method.is_some() {
         return Err(Error::Invalid(
@@ -1607,10 +1507,13 @@ fn run_gsea(args: GseaArgs, forced: Option<GseaMethod>) -> Result<()> {
         ));
     }
     input::require_one_stdin(&[&args.analysis.universe, &args.ranking])?;
-    let db = Database::open_prefer_mapped(&args.analysis.query.db)?;
-    let ns = namespace(&args.analysis.query, &db);
-    let universe = GeneUniverse::new(&db, genes(&db, ns, &args.analysis.universe)?)?;
-    let ranking = resolved_ranking(&db, ns, &args.ranking)?;
+    let run = rt.open(&args.analysis.query.db)?;
+    let db = &run.db;
+    let ns = namespace(&args.analysis.query, db);
+    let bg = load_genes(&run, ns, &args.analysis.universe)?;
+    let universe = GeneUniverse::new(db, bg.rows)?;
+    let ranks = load_ranking(&run, ns, &args.ranking)?;
+    let ranking = ranks.rows;
     let method = match forced.or(args.method).unwrap_or(GseaMethod::Simple) {
         GseaMethod::Simple => gsea::GseaMethod::Simple,
         GseaMethod::Multilevel => gsea::GseaMethod::Multilevel,
@@ -1638,16 +1541,13 @@ fn run_gsea(args: GseaArgs, forced: Option<GseaMethod>) -> Result<()> {
     if let Some(evaluations) = args.multilevel_max_evaluations {
         multilevel.max_evaluations = evaluations;
     }
-    let options = gsea::GseaOptions {
+    let mut options = gsea::GseaOptions {
         min_size: args.min_size,
         max_size: args.max_size,
         weight: args.weight,
         permutations: args.permutations,
         threads: args.threads,
-        max_workspace_bytes: args
-            .memory_limit
-            .checked_mul(1024 * 1024)
-            .ok_or_else(|| Error::Invalid("GSEA memory limit is too large".into()))?,
+        max_workspace_bytes: run.exec.available_bytes(),
         multilevel,
         seed: args.seed,
         collections: args.collections,
@@ -1659,26 +1559,43 @@ fn run_gsea(args: GseaArgs, forced: Option<GseaMethod>) -> Result<()> {
             ScoreType::Negative => gsea::ScoreType::Negative,
         },
     };
-    let results = gsea::gsea(&db, &ranking, universe.genes(), &options)?;
-    let rows = gsea_rows(&db, &results)?;
+    let _rows = run.ranked_reservation(&options, ranking.len())?;
+    options.max_workspace_bytes = run.exec.available_bytes();
+    let (results, profile) = gsea::gsea_profiled(
+        db,
+        &ranking,
+        universe.genes(),
+        &options,
+        gsea::Projection::Auto,
+        rt.edges(false, args.fdr),
+    )?;
+    drop(
+        run.exec.reserve(
+            "GSEA scratch",
+            profile
+                .projection_scratch_bytes
+                .max(profile.worker_scratch_bytes),
+        )?,
+    );
+    let start = Instant::now();
     let mut info = provenance(
         &args.analysis.query,
-        &db,
+        db,
         &[
-            ("universe", &args.analysis.universe),
-            ("ranking", &args.ranking),
+            ("universe", &args.analysis.universe, bg.sha256.as_deref()),
+            ("ranking", &args.ranking, ranks.sha256.as_deref()),
         ],
     )?;
     info["threads"] = json!(options.threads);
     info["analysis"] = json!({
         "method": format!("{:?}", method), "null": "competitive uniform size-matched gene sets",
         "requested_threads": options.threads,
-        "actual_threads": gsea_workers(&results, options.threads),
+        "actual_threads": profile.workers,
         "score_type": format!("{:?}", options.score_type), "seed": options.seed,
         "weight": options.weight,
         "inference_score_order": if options.weight == 0.0 { "integer-scaled running-sum order" } else { "weighted ES rounded to 2^-42" }, "permutations": options.permutations, "fdr": args.fdr,
         "rng": "SplitMix64 with rejection for bounded draws",
-        "estimated_workspace_limit_mib": args.memory_limit,
+        "estimated_workspace_limit_mib": rt.memory_limit,
         "estimated_workspace_excludes": ["database", "ranking", "retained results"],
         "multilevel": if method == gsea::GseaMethod::Multilevel { Some(json!({
             "screen_permutations": options.permutations,
@@ -1694,6 +1611,9 @@ fn run_gsea(args: GseaArgs, forced: Option<GseaMethod>) -> Result<()> {
         "testing_family": "all projected sets within size bounds and smaller than the ranked universe; unresolved hypotheses retain family position at p=1",
 
     });
+    run.annotate(&mut info);
+    let hashing = start.elapsed().as_secs_f64();
+    let start = Instant::now();
     let mut summary = gsea_diagnostics(&results);
     summary["tested_terms"] = json!(results.len());
     summary["ranking_size"] = json!(ranking.len());
@@ -1704,14 +1624,21 @@ fn run_gsea(args: GseaArgs, forced: Option<GseaMethod>) -> Result<()> {
             .count()
     );
     if let Some(out) = &args.analysis.out {
-        checked_output(out)?;
-        write_ranked_evidence(out, &db, &results, &rows, args.fdr)?;
-        write_universe(out, &db, &universe)?;
+        let publication = Publication::new(out)?;
+        let out = &*publication;
+        write_ranked_evidence(out, db, &results, args.fdr)?;
+        write_universe(out, db, &universe)?;
         write_provenance(out, "gsea", &info)?;
 
-        write_json(&out.join("summary.json"), &summary)
+        write_json(&out.join("summary.json"), &summary)?;
+        run.report(json!({"gsea":profile,"hash_seconds":hashing,"output_seconds":start.elapsed().as_secs_f64()}))?;
+        publication.publish()
     } else {
-        print_json(&json!({"provenance": info, "summary": summary, "results": rows}))
+        stdout_rows(
+            json!({"provenance":info,"summary":summary}),
+            results.iter().map(|r| gsea_row(db, r)),
+        )?;
+        run.report(json!({"gsea":profile,"hash_seconds":hashing,"output_seconds":start.elapsed().as_secs_f64()}))
     }
 }
 
@@ -1719,18 +1646,25 @@ fn write_ranked_evidence(
     out: &Path,
     db: &MappedDatabase,
     results: &[gsea::GseaResult],
-    rows: &[Value],
     fdr: f64,
 ) -> Result<()> {
-    let significant: Vec<_> = rows
-        .iter()
-        .zip(results)
-        .filter(|(_, result)| fdr > 0.0 && result.log_adjusted_p.is_some_and(|p| p <= fdr.ln()))
-        .map(|(row, _)| row)
-        .collect();
-    write_json(&out.join("results.json"), &rows)?;
-    write_json(&out.join("significant_pathways.json"), &significant)?;
-    write_gsea_table(&out.join("results.tsv"), rows)?;
+    write_array(
+        file_writer(&out.join("results.json"))?,
+        results.iter().map(|r| gsea_row(db, r)),
+    )?;
+    write_array(
+        file_writer(&out.join("significant_pathways.json"))?,
+        results
+            .iter()
+            .filter(|r| fdr > 0. && r.log_adjusted_p.is_some_and(|p| p <= fdr.ln()))
+            .map(|r| gsea_row(db, r)),
+    )?;
+    write_gsea_table(&out.join("results.tsv"), db, results)?;
+    if results.iter().any(|row| row.evidence_omitted)
+        && results.iter().all(|row| row.evidence_omitted)
+    {
+        return Ok(());
+    }
     let mut writer = csv::WriterBuilder::new()
         .delimiter(b'\t')
         .from_writer(file_writer(&out.join("leading_edge.tsv"))?);
@@ -1763,7 +1697,7 @@ fn write_ranked_evidence(
     interpretation::write_gsea_report(file_writer(&out.join("report.html"))?, db, results)
 }
 
-fn write_gsea_table(path: &Path, rows: &[Value]) -> Result<()> {
+fn write_gsea_table(path: &Path, db: &MappedDatabase, rows: &[gsea::GseaResult]) -> Result<()> {
     const COLUMNS: &[&str] = &[
         "collection",
         "id",
@@ -1799,6 +1733,7 @@ fn write_gsea_table(path: &Path, rows: &[Value]) -> Result<()> {
         "computation_outcome",
         "uncertainty_reliability",
         "adjusted_probability_underflow",
+        "evidence_omitted",
         "status",
     ];
     let mut writer = csv::WriterBuilder::new()
@@ -1807,6 +1742,7 @@ fn write_gsea_table(path: &Path, rows: &[Value]) -> Result<()> {
     let error = |e| input::csv_error(path, e);
     writer.write_record(COLUMNS).map_err(error)?;
     for row in rows {
+        let row = gsea_fields(db, row, false)?;
         writer
             .write_record(COLUMNS.iter().map(|&key| match &row[key] {
                 Value::String(text) => text.clone(),
@@ -1820,14 +1756,18 @@ fn write_gsea_table(path: &Path, rows: &[Value]) -> Result<()> {
 }
 
 pub fn run(cli: Cli) -> Result<()> {
+    let rt = &cli.runtime;
     match cli.command {
-        Command::Db { command } => run_db(command),
+        Command::Db { command } => run_db(command, rt),
         Command::MapIds {
             query,
             genes: source,
         } => {
-            let db = Database::open_prefer_mapped(&query.db)?;
-            let ns = namespace(&query, &db);
+            let db = Database::open_selective(&query.db, &rt.db_access, "dictionary")?;
+            let ns = query
+                .id_type
+                .as_deref()
+                .unwrap_or(&db.species().canonical_namespace);
             let mapped: Vec<_> = input::gene_list(&source)?
                 .iter()
                 .map(|id| match db.resolve(ns, id) {
@@ -1835,7 +1775,7 @@ pub fn run(cli: Cli) -> Result<()> {
                         json!({"input": id, "status": "mapped", "candidates": [db.gene(key)]})
                     }
                     Mapping::Ambiguous(keys) => {
-                        json!({"input": id, "status": "ambiguous", "candidates": names(&db, keys)})
+                        json!({"input": id, "status": "ambiguous", "candidates": keys.iter().map(|&id|db.gene(id)).collect::<Vec<_>>()})
                     }
                     Mapping::Unmapped => {
                         json!({"input": id, "status": "unmapped", "candidates": []})
@@ -1845,7 +1785,7 @@ pub fn run(cli: Cli) -> Result<()> {
             print_json(&json!({"species": db.species(), "input_namespace": ns, "mappings": mapped}))
         }
         Command::Universe { query, universe } => {
-            let db = Database::open_prefer_mapped(&query.db)?;
+            let db = Database::open_access(&query.db, &rt.db_access)?;
             let universe = GeneUniverse::new(&db, genes(&db, namespace(&query, &db), &universe)?)?;
             print_json(&json!({"species": db.species(), "genes": names(&db, universe.genes())}))
         }
@@ -1854,18 +1794,20 @@ pub fn run(cli: Cli) -> Result<()> {
             collection,
             term,
         } => {
-            let db = Database::open_prefer_mapped(db)?;
+            let db = Database::open_selective(db, &rt.db_access, "terms")?;
             let sets: Vec<_> = db
                 .sets()
                 .iter()
                 .filter(|set| {
-                    collection.as_ref().is_none_or(|c| &set.collection == c)
-                        && term.as_ref().is_none_or(|id| &set.id == id)
+                    collection
+                        .as_ref()
+                        .is_none_or(|c| set.collection.as_str() == c)
+                        && term.as_ref().is_none_or(|id| set.id.as_str() == id)
                 })
                 .map(|set| {
                     json!({
                         "collection": set.collection, "id": set.id, "name": set.name,
-                        "description": set.description, "members": set.members.len(),
+                        "description": set.description, "members": set.original_size,
                     })
                 })
                 .collect();
@@ -1876,23 +1818,23 @@ pub fn run(cli: Cli) -> Result<()> {
             collection,
             term,
         } => {
-            let db = Database::open_prefer_mapped(db)?;
-            let set = find_set(&db, &collection, &term)?;
+            let db = Database::open_selective(db, &rt.db_access, "members")?;
+            let set = search_set(db.sets(), &collection, &term)?;
             print_json(
-                &json!({"collection": collection, "id": term, "genes": names(&db, &set.members)}),
+                &json!({"collection": collection, "id": term, "genes":set.members.iter().map(|&id|db.gene(id)).collect::<Vec<_>>()}),
             )
         }
-        Command::Ancestors { db, term } => ontology_query(&db, &term, true),
-        Command::Descendants { db, term } => ontology_query(&db, &term, false),
+        Command::Ancestors { db, term } => ontology_query(&db, &term, true, rt),
+        Command::Descendants { db, term } => ontology_query(&db, &term, false, rt),
         Command::Overlap {
             db,
             collection,
             left,
             right,
         } => {
-            let db = Database::open_prefer_mapped(db)?;
-            let a = find_set(&db, &collection, &left)?;
-            let b = find_set(&db, &collection, &right)?;
+            let db = Database::open_selective(db, &rt.db_access, "members")?;
+            let a = search_set(db.sets(), &collection, &left)?;
+            let b = search_set(db.sets(), &collection, &right)?;
             let jaccard = interpretation::jaccard(&a.members, &b.members);
             let shared: Vec<_> = a
                 .members
@@ -1902,13 +1844,13 @@ pub fn run(cli: Cli) -> Result<()> {
                 .collect();
             print_json(&json!({
                 "collection": collection, "left": left, "right": right,
-                "jaccard": jaccard, "shared_genes": names(&db, &shared),
+                "jaccard": jaccard, "shared_genes":shared.iter().map(|&id|db.gene(id)).collect::<Vec<_>>(),
             }))
         }
         Command::SemanticSimilarity { db, left, right } => {
-            let db = Database::open_prefer_mapped(db)?;
+            let db = Database::open_selective(db, &rt.db_access, "ontology")?;
             let graph = db
-                .ontology()
+                .ontology()?
                 .ok_or_else(|| Error::Invalid("database has no GO ontology".into()))?;
             let wang = graph.wang_similarity(&left, &right)?;
             print_json(&json!({"left": left, "right": right, "method": "Wang", "similarity": wang}))
@@ -1921,41 +1863,24 @@ pub fn run(cli: Cli) -> Result<()> {
                 SimilarityMethod::Jaccard => interpretation::Similarity::Jaccard,
                 SimilarityMethod::Wang => interpretation::Similarity::Wang,
             };
-            evidence(args, EvidenceArtifact::Themes(method))
+            evidence(args, EvidenceArtifact::Themes(method), rt)
         }
-        Command::Interpret(args) => evidence(args, EvidenceArtifact::Text),
-        Command::Network(args) => evidence(args, EvidenceArtifact::Graph),
-        Command::Report(args) => evidence(args, EvidenceArtifact::Html),
-        Command::Plot { evidence: args, .. } => evidence(args, EvidenceArtifact::Svg),
+        Command::Interpret(args) => evidence(args, EvidenceArtifact::Text, rt),
+        Command::Network(args) => evidence(args, EvidenceArtifact::Graph, rt),
+        Command::Report(args) => evidence(args, EvidenceArtifact::Html, rt),
+        Command::Plot { evidence: args, .. } => evidence(args, EvidenceArtifact::Svg, rt),
         Command::LeadingEdge { input } => leading_edge(&input),
         Command::Ora {
             analysis,
             options,
             genes,
-        } => checked_ora(&analysis, &options, &genes),
-        Command::ValidateBundle(source) => bundle_cli::validate(source),
-        Command::Run(args) => bundle_cli::run(*args),
-        Command::Compare(args) => match args.method {
-            CompareMethod::Ora => {
-                if args.seed.is_some() || args.permutations.is_some() || args.weight.is_some() {
-                    return Err(Error::Invalid(
-                        "seed, permutations and weight apply only to ranked comparisons".into(),
-                    ));
-                }
-                compare(
-                    args.query,
-                    args.options,
-                    args.manifest,
-                    args.out,
-                    args.scope,
-                )
-            }
-            CompareMethod::GseaSimple => compare_rankings(*args, gsea::GseaMethod::Simple),
-            CompareMethod::GseaMultilevel => compare_rankings(*args, gsea::GseaMethod::Multilevel),
-        },
-        Command::Gsea(args) => run_gsea(args, None),
-        Command::GseaSimple(args) => run_gsea(args, Some(GseaMethod::Simple)),
-        Command::GseaMultilevel(args) => run_gsea(args, Some(GseaMethod::Multilevel)),
+        } => checked_ora(&analysis, &options, &genes, rt),
+        Command::ValidateBundle(source) => bundle_cli::validate(source, rt),
+        Command::Run(args) => bundle_cli::run(*args, rt),
+        Command::Compare(args) => compare::run(*args, rt),
+        Command::Gsea(args) => run_gsea(args, None, rt),
+        Command::GseaSimple(args) => run_gsea(args, Some(GseaMethod::Simple), rt),
+        Command::GseaMultilevel(args) => run_gsea(args, Some(GseaMethod::Multilevel), rt),
         Command::Explain { method } => print_json(&match method {
             ExplainedMethod::Ora => json!({
                 "method": "ORA", "null": "fixed margins; random foreground within explicit universe",
@@ -1973,8 +1898,8 @@ pub fn run(cli: Cli) -> Result<()> {
                 "inference": "independent adaptive pilot and fixed-level SMC replicates",
             }),
             ExplainedMethod::Database => json!({
-                "format": "KENRICH v1", "identity": "single taxon, explicit namespaces, exact identifiers",
-                "integrity": "index SHA-256 and membership SHA-256",
+                "format": "KENRCH02", "identity": "single taxon, explicit namespaces, exact identifiers",
+                "integrity": "structural and per-section SHA-256",
                 "startup": "verified mapped membership arrays when the OS guarantees immutability; owned fallback",
             }),
         }),
@@ -1992,10 +1917,10 @@ pub fn run(cli: Cli) -> Result<()> {
     }
 }
 
-fn ontology_query(db: &Path, term: &str, ancestors: bool) -> Result<()> {
-    let db = Database::open_prefer_mapped(db)?;
+fn ontology_query(db: &Path, term: &str, ancestors: bool, rt: &Runtime) -> Result<()> {
+    let db = Database::open_selective(db, &rt.db_access, "ontology")?;
     let ontology = db
-        .ontology()
+        .ontology()?
         .ok_or_else(|| Error::Invalid("database has no GO ontology".into()))?;
     let traversal = knowledge::Propagation::IsAAndPartOf;
     if ancestors {

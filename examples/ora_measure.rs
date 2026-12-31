@@ -4,8 +4,8 @@ use std::{collections::HashSet, fs, path::PathBuf, time::Instant};
 
 use clap::Parser;
 use kira_enrichment::{
-    Database, DatabaseBuilder, Error, GeneId, GeneUniverse, OraOptions, Result, Species, hardware,
-    ora_batch,
+    Database, DatabaseBuilder, Error, GeneId, GeneUniverse, OraExecution, OraOptions, Result,
+    Species, hardware, ora_batch_profiled,
 };
 use serde_json::json;
 
@@ -97,7 +97,14 @@ fn main() -> Result<()> {
         .map(|fg| (&universe, fg.as_slice()))
         .collect();
     let start = Instant::now();
-    let results = ora_batch(&jobs, &OraOptions::default(), options.threads)?;
+    let (results, profile) = ora_batch_profiled(
+        &jobs,
+        &OraOptions::default(),
+        &OraExecution {
+            threads: options.threads,
+            ..Default::default()
+        },
+    )?;
     let ora_ms = elapsed(start);
 
     let mut validated = 0;
@@ -109,7 +116,7 @@ fn main() -> Result<()> {
         for row in rows.iter().take(80) {
             let set = &db.sets()[db
                 .sets()
-                .binary_search_by_key(&row.id, |set| &set.id)
+                .binary_search_by(|set| set.id.as_str().cmp(row.id))
                 .unwrap()];
             let overlap: Vec<_> = set
                 .members
@@ -131,6 +138,7 @@ fn main() -> Result<()> {
             "dataset": "deterministic synthetic v1", "universe": options.genes,
             "foreground_size": options.foreground_size, "gene_sets": options.sets,
             "groups": options.groups, "threads_requested": options.threads,
+            "actual_workers":profile.workers,"cache":profile.cache,"first_job":profile.jobs.first(),
             "host_backend": format!("{:?}", hardware::detect()?),
             "database_size_bytes": bytes, "build_ms": build_ms, "save_ms": save_ms,
             "open_ms": open_ms, "ora_ms": ora_ms, "validated_overlap_rows": validated,

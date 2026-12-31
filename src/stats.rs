@@ -57,32 +57,76 @@ pub fn adjust(log_p: &mut [f64], method: Adjustment) -> Result<()> {
     }
     let mut order: Vec<_> = (0..n).collect();
     order.sort_unstable_by(|&a, &b| log_p[a].total_cmp(&log_p[b]).then(a.cmp(&b)));
-    if matches!(method, Adjustment::Holm) {
-        let mut monotone = f64::NEG_INFINITY;
-        for (rank, index) in order.into_iter().enumerate() {
-            monotone = monotone
-                .max(log_p[index] + ((n - rank) as f64).ln())
-                .min(0.0);
-            log_p[index] = monotone;
+    let mut sweep = AdjustmentSweep::new(n, method);
+    if sweep.ascending() {
+        for index in order {
+            log_p[index] = sweep.next(log_p[index]);
         }
-        return Ok(());
-    }
-    let log_factor = if matches!(method, Adjustment::By) {
-        (1..=n).map(|i| 1.0 / i as f64).sum::<f64>().ln()
     } else {
-        0.0
-    };
-    let mut monotone: f64 = 0.0;
-    for (rank, index) in order.into_iter().enumerate().rev() {
-        let offset = if matches!(method, Adjustment::Hochberg) {
-            ((n - rank) as f64).ln()
-        } else {
-            (n as f64 / (rank + 1) as f64).ln() + log_factor
-        };
-        monotone = monotone.min(log_p[index] + offset);
-        log_p[index] = monotone;
+        for index in order.into_iter().rev() {
+            log_p[index] = sweep.next(log_p[index]);
+        }
     }
     Ok(())
+}
+
+/// Shared ordered adjustment arithmetic for in-memory and external families.
+pub(crate) struct AdjustmentSweep {
+    size: usize,
+    consumed: usize,
+    log_factor: f64,
+    monotone: f64,
+    method: Adjustment,
+}
+
+impl AdjustmentSweep {
+    pub(crate) fn new(size: usize, method: Adjustment) -> Self {
+        let log_factor = if matches!(method, Adjustment::By) {
+            (1..=size).map(|i| 1.0 / i as f64).sum::<f64>().ln()
+        } else {
+            0.0
+        };
+        Self {
+            size,
+            consumed: 0,
+            log_factor,
+            monotone: if matches!(method, Adjustment::Holm) {
+                f64::NEG_INFINITY
+            } else {
+                0.0
+            },
+            method,
+        }
+    }
+
+    pub(crate) fn ascending(&self) -> bool {
+        matches!(self.method, Adjustment::Holm)
+    }
+
+    pub(crate) fn next(&mut self, raw: f64) -> f64 {
+        let step = self.consumed;
+        self.consumed += 1;
+        match self.method {
+            Adjustment::None => raw,
+            Adjustment::Bonferroni => (raw + (self.size as f64).ln()).min(0.0),
+            Adjustment::Holm => {
+                self.monotone = self
+                    .monotone
+                    .max(raw + ((self.size - step) as f64).ln())
+                    .min(0.0);
+                self.monotone
+            }
+            Adjustment::Hochberg => {
+                self.monotone = self.monotone.min(raw + ((step + 1) as f64).ln());
+                self.monotone
+            }
+            Adjustment::Bh | Adjustment::By => {
+                let offset = (self.size as f64 / (self.size - step) as f64).ln() + self.log_factor;
+                self.monotone = self.monotone.min(raw + offset);
+                self.monotone
+            }
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug)]

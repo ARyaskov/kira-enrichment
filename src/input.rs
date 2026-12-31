@@ -16,6 +16,11 @@ pub fn reader(path: &Path) -> Result<Box<dyn BufRead>> {
     } else {
         Box::new(File::open(path)?)
     };
+    decoded_reader(source)
+}
+
+/// Decode an already opened stream, enforcing the same limit as pathname inputs.
+pub fn decoded_reader(source: Box<dyn Read>) -> Result<Box<dyn BufRead>> {
     let mut source = BufReader::new(source);
     let body: Box<dyn Read> = if source.fill_buf()?.starts_with(&[0x1f, 0x8b]) {
         Box::new(MultiGzDecoder::new(source))

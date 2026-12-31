@@ -151,7 +151,10 @@ fn explicit_universe_preserves_zero_overlap_family_and_mapping_status() {
     );
 
     let mut bytes = fs::read(w.0.join("sets.kenrich")).unwrap();
-    *bytes.last_mut().unwrap() ^= 1;
+    // Corrupt a forward key, outside the structural and summary regions.
+    let slot = 128 + 8 * 64 + 8;
+    let key = u64::from_le_bytes(bytes[slot..slot + 8].try_into().unwrap()) as usize;
+    bytes[key] ^= 1;
     w.write("damaged.kenrich", bytes);
     w.error(&["db", "validate", "damaged.kenrich"], "checksum");
     assert_eq!(
@@ -613,7 +616,7 @@ fn current_bundle_preserves_identifiers_zero_scores_and_the_complete_family() {
         .enumerate()
     {
         assert_eq!(index[i]["direction"], direction);
-        assert_eq!(index[i]["threads_used"], 2);
+        assert_eq!(index[i]["threads_used"], 1);
         assert_eq!(index[i]["universe_size"], 7);
         let results = w.json_file(&format!(
             "both/contrasts/c000001/ora/{direction}/results.json"

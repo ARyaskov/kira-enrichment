@@ -1,11 +1,36 @@
 # Public library surfaces
 
-Use `DatabaseBuilder` and `knowledge` format readers to compile a snapshot. `Database` exposes metadata inspection, verified opening, exact resolution, sets, and optional ontology. Callers can keep one immutable database open across repeated analyses.
+## Database
 
-`Database::open` returns the owned type with `Vec<GeneId>` memberships. `Database::open_prefer_mapped` returns a `MappedDatabase`, where `has_mapped_memberships()` identifies the selected storage path. Its members can be borrowed as a slice, passed directly to ORA and GSEA, and cloned while retaining their backing storage. The CLI uses the safe preferred reader. On ordinary files it decodes owned memberships.
+Build with `DatabaseBuilder::build_budgeted(bytes)` or `build()` and save with `Database::save`. Builder source inputs belong to the caller. `Database::open` chooses owned sections. `Database::open_access(path, mode)` accepts `auto`, `owned` or `mapped`. Use `open_budgeted(path, mode, bytes)` for a preflight check. All use the [same layout](KENRICH_FORMAT.md). `access_mode`, `access_fallback`, `file_sha256`, `resident_bytes` and `mapped_bytes` describe the actual handle. Call `validate()` for exhaustive validation including graph semantics.
 
-`Database::open_mapped_immutable` can map immutable files even on platforms without a safe OS immutability probe. Its caller must ensure that no actor can write or truncate the opened file for the lifetime of the database and any cloned memberships. Replacing a pathname with a different immutable generation is permitted. Permission bits alone do not establish that contract.
+`Database::open_selective(path, mode, plan)` returns a query handle. Plans include `summary`, `dictionary`, `terms`, `members` and `ontology`. Consult `verified_sections()` for coverage. A successful inspection gives no assurance about unread sections. A graph error propagates through `ontology()?`. A successful `None` means the snapshot has no graph.
 
-`GeneUniverse` binds sorted canonical keys to one database. `ora` and `ora_batch` return margins, effects, probabilities, family size, and canonical evidence keys. `gsea::gsea` uses an explicit universe and complete ranking and returns scores, inference diagnostics, and leading-edge genes. Avoid mixing integer keys from independent snapshots. For reporting, `interpretation` provides exact Jaccard, deterministic themes, GraphML, HTML, SVG, and evidence text.
+Canonical keys are local to the assigning handle. Resolve identifiers exactly through `resolve` or `resolve_required`. Use `collection_range` and `term_ordinal` for ordered lookup. Forward lists are borrowed via `sets()[ordinal].members.as_ref()`. Inverse lists use `postings(gene)`. A dense `bitmap(ordinal)` is optional. Use the canonical gene name when exporting any evidence.
 
-`stats::fisher` and `stats::adjust` can be used independently. Hardware errors are typed as `Error::UnsupportedHardware`. Lookup callers can distinguish mapped, ambiguous, and unmapped outcomes through `Mapping`.
+## Queries and diagnostics
+
+```rust
+use kira_enrichment::{Database, GeneUniverse, OraOptions, OraExecution, OraProjection};
+
+fn analyze() -> kira_enrichment::Result<()> {
+    let db = Database::open_budgeted("fixture.kenrich", "auto", 512 << 20)?;
+    db.validate()?;
+    let ids = (0..db.gene_count() as u32).collect();
+    let universe = GeneUniverse::new(&db, ids)?;
+    let options = OraOptions::default();
+    let plan = OraProjection::new(&universe, &options)?;
+    for name in ["g1", "g2"] {
+        let gene = db.resolve_required("fixture", name)?;
+        let (rows, profile) = plan.analyze(&[gene], &options, &OraExecution::default())?;
+        println!("{} rows, {} workers", rows.len(), profile.workers);
+    }
+    Ok(())
+}
+```
+
+`ora` and `ora_batch` collect rows. The batch API admits all retained groups before scheduling. For long sequences use `OraProjectionCache::get`, `OraWorkspace` and `analyze_reusing`, consuming each result before requesting the next. `ora_profiled` and `ora_batch_profiled` expose work counters. `gsea::gsea_profiled` accepts `Projection::Auto` and `EdgePolicy::All` for ordinary full evidence. Use `gsea::diagnose_multilevel` for controlled route studies. Keep unresolved, underflow and zero states distinct.
+
+Use the [streaming bundle example](EXECUTION.md) for a shared execution budget. `stats::fisher` and `stats::adjust` remain independent entry points. `interpretation::write_network_graphml` and `write_ora_report` accept a writer. The hardware error for an unsupported analysis host is `Error::UnsupportedHardware`.
+
+The separate unsafe `Database::open_mapped_immutable` entry point requires the caller to keep the entire opened file immutable, including through every other descriptor and alias, until the last cloned view has been dropped. The safe CLI never uses that entry point.

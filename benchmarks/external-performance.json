@@ -1,0 +1,1313 @@
+{
+  "external": {
+    "fgsea_version": "1.40.0",
+    "gsea": {
+      "samples": [
+        {
+          "projection_and_statistic_seconds": 0.27200000000000024,
+          "with_rows_seconds": 0.2810000000000006
+        },
+        {
+          "projection_and_statistic_seconds": 0.2839999999999998,
+          "with_rows_seconds": 0.28799999999999937
+        },
+        {
+          "projection_and_statistic_seconds": 0.20400000000000063,
+          "with_rows_seconds": 0.20900000000000052
+        },
+        {
+          "projection_and_statistic_seconds": 0.20500000000000007,
+          "with_rows_seconds": 0.20999999999999996
+        },
+        {
+          "projection_and_statistic_seconds": 0.21899999999999942,
+          "with_rows_seconds": 0.23499999999999943
+        },
+        {
+          "projection_and_statistic_seconds": 0.258,
+          "with_rows_seconds": 0.26700000000000035
+        },
+        {
+          "projection_and_statistic_seconds": 0.3250000000000002,
+          "with_rows_seconds": 0.33499999999999996
+        }
+      ],
+      "summary": {
+        "with_rows_seconds": {
+          "maximum": 0.33499999999999996,
+          "median": 0.26700000000000035,
+          "minimum": 0.20900000000000052
+        }
+      }
+    },
+    "input_seconds": 0.014000000000000234,
+    "ora": {
+      "samples": [
+        {
+          "evidence_seconds": 0.030999999999999694,
+          "projection_seconds": 0.07900000000000018,
+          "statistic_seconds": 0,
+          "with_rows_seconds": 0.11299999999999999
+        },
+        {
+          "evidence_seconds": 0.028999999999999915,
+          "projection_seconds": 0.0940000000000003,
+          "statistic_seconds": 0,
+          "with_rows_seconds": 0.125
+        },
+        {
+          "evidence_seconds": 0.03300000000000036,
+          "projection_seconds": 0.11699999999999999,
+          "statistic_seconds": 0.0009999999999994458,
+          "with_rows_seconds": 0.15399999999999991
+        },
+        {
+          "evidence_seconds": 0.030999999999999694,
+          "projection_seconds": 0.13200000000000056,
+          "statistic_seconds": 0,
+          "with_rows_seconds": 0.16500000000000004
+        },
+        {
+          "evidence_seconds": 0.040000000000000036,
+          "projection_seconds": 0.11500000000000021,
+          "statistic_seconds": 0,
+          "with_rows_seconds": 0.15600000000000058
+        },
+        {
+          "evidence_seconds": 0.03599999999999959,
+          "projection_seconds": 0.09600000000000009,
+          "statistic_seconds": 0.001000000000000334,
+          "with_rows_seconds": 0.13399999999999945
+        },
+        {
+          "evidence_seconds": 0.0519999999999996,
+          "projection_seconds": 0.10000000000000053,
+          "statistic_seconds": 0.001000000000000334,
+          "with_rows_seconds": 0.15399999999999991
+        }
+      ],
+      "summary": {
+        "with_rows_seconds": {
+          "maximum": 0.16500000000000004,
+          "median": 0.15399999999999991,
+          "minimum": 0.11299999999999999
+        }
+      }
+    },
+    "package_seconds": 3.373,
+    "process_total": {
+      "major_faults": 659,
+      "minor_faults": 64054,
+      "output_bytes": 148011,
+      "peak_rss_kib": 308240.0,
+      "process_system_s": 0.45481499999999997,
+      "process_user_s": 4.597677,
+      "process_wall_s": 8.190330042009009
+    },
+    "r_version": "4.6.2"
+  },
+  "fixture_sha256": {
+    "background.tsv": "0c9b23ed235f6cc36bad1f09a0ea5f759f6257714ac29997588d86b9d0a103e4",
+    "foreground.tsv": "38a6cf37c565c64a49cf948e40e3bc3adf4df8a8a36b2a84e77c39b4af427d4f",
+    "genes.tsv": "04e37f09e2df8ab0d838a70ee34fd4a2016fbcb02053b86976dd5ee411f676d7",
+    "ranking.rnk": "0635d85ed51c36fe58670cd77762f8c3065e7552faa5df0f5d2dc714afc429d8",
+    "sets.gmt": "05ea7b5ca05145a90cf7043015bcd38ceba76437c62722b31027c67a58dfb5ee"
+  },
+  "genes": 4096,
+  "host": {
+    "architecture": "arm64",
+    "kernel": "27.0.0",
+    "os": "Darwin",
+    "processor": null,
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "total_memory": null
+  },
+  "input_terms": 480,
+  "native": {
+    "build_process": {
+      "major_faults": 0,
+      "minor_faults": 660,
+      "output_bytes": 1422,
+      "peak_rss_kib": 6976.0,
+      "process_system_s": 0.005591,
+      "process_user_s": 0.013316,
+      "process_wall_s": 0.04967366700293496
+    },
+    "gsea": {
+      "samples": [
+        {
+          "major_faults": 0,
+          "minor_faults": 646,
+          "output_bytes": 836072,
+          "peak_rss_kib": 6768.0,
+          "process_system_s": 0.00893,
+          "process_user_s": 0.062179,
+          "process_wall_s": 0.10410612499981653,
+          "profile": {
+            "analysis": {
+              "gsea": {
+                "correction_seconds": 0.000231042,
+                "eligible_terms": 480,
+                "evidence_seconds": 4.2e-08,
+                "inference_seconds": 0.059444791,
+                "postings_scanned": 25596,
+                "projection": "postings",
+                "projection_scratch_bytes": 106232,
+                "projection_seconds": 0.001058875,
+                "ranking_seconds": 0.000113125,
+                "worker_scratch_bytes": 75376,
+                "workers": 1
+              },
+              "hash_seconds": 4.3417e-05,
+              "output_seconds": 0.022096625
+            },
+            "elapsed_seconds": 0.090629416,
+            "evidence": "all",
+            "execution": {
+              "bitmap_terms": 0,
+              "bundle_artifacts_verified": 0,
+              "bundle_input_seconds": 0.0,
+              "correction_seconds": 0.0,
+              "counting_seconds": 0.0,
+              "eligible_terms": 0,
+              "estimated_gsea_worker_scratch_bytes": 0,
+              "estimated_ora_peak_bytes": 0,
+              "evidence_seconds": 0.0,
+              "fisher_seconds": 0.0,
+              "global_correction_seconds": 0.0,
+              "gsea_comparisons": 0,
+              "inference_seconds": 0.0,
+              "live_bytes": 2522648,
+              "ora_comparisons": 0,
+              "peak_bytes": 2628880,
+              "peak_workers": 0,
+              "postings_scanned": 0,
+              "projection_cache_bytes": 0,
+              "projection_cache_evictions": 0,
+              "projection_cache_hits": 0,
+              "projection_cache_misses": 0,
+              "projection_postings_scanned": 0,
+              "projection_seconds": 0.0,
+              "scratch_files": 0,
+              "scratch_live_bytes": 0,
+              "scratch_peak_bytes": 0,
+              "scratch_read_bytes": 0,
+              "scratch_written_bytes": 0,
+              "sorted_terms": 0,
+              "spilled_families": 0
+            },
+            "memory_limit_bytes": 536870912,
+            "open_seconds": 0.002643541,
+            "schema": "kira.performance/1",
+            "scratch_limit_bytes": 4294967296,
+            "storage": {
+              "actual": "owned",
+              "fallback": null,
+              "file_sha256": "aa57d50b1db20053bbb7fb03e1428aa8662d14ebc3db0be4dfe8315ce9802791",
+              "mapped_bytes": 0,
+              "requested": "owned",
+              "resident_bytes": 395320,
+              "verified": "all sections and incidence relations"
+            }
+          }
+        },
+        {
+          "major_faults": 0,
+          "minor_faults": 653,
+          "output_bytes": 836072,
+          "peak_rss_kib": 6880.0,
+          "process_system_s": 0.008126,
+          "process_user_s": 0.055319999999999994,
+          "process_wall_s": 0.0738230839924654,
+          "profile": {
+            "analysis": {
+              "gsea": {
+                "correction_seconds": 0.000241041,
+                "eligible_terms": 480,
+                "evidence_seconds": 0.0,
+                "inference_seconds": 0.049410042,
+                "postings_scanned": 25596,
+                "projection": "postings",
+                "projection_scratch_bytes": 106232,
+                "projection_seconds": 0.000452,
+                "ranking_seconds": 0.000113625,
+                "worker_scratch_bytes": 75376,
+                "workers": 1
+              },
+              "hash_seconds": 4.6291e-05,
+              "output_seconds": 0.009565125
+            },
+            "elapsed_seconds": 0.063903667,
+            "evidence": "all",
+            "execution": {
+              "bitmap_terms": 0,
+              "bundle_artifacts_verified": 0,
+              "bundle_input_seconds": 0.0,
+              "correction_seconds": 0.0,
+              "counting_seconds": 0.0,
+              "eligible_terms": 0,
+              "estimated_gsea_worker_scratch_bytes": 0,
+              "estimated_ora_peak_bytes": 0,
+              "evidence_seconds": 0.0,
+              "fisher_seconds": 0.0,
+              "global_correction_seconds": 0.0,
+              "gsea_comparisons": 0,
+              "inference_seconds": 0.0,
+              "live_bytes": 2522648,
+              "ora_comparisons": 0,
+              "peak_bytes": 2628880,
+              "peak_workers": 0,
+              "postings_scanned": 0,
+              "projection_cache_bytes": 0,
+              "projection_cache_evictions": 0,
+              "projection_cache_hits": 0,
+              "projection_cache_misses": 0,
+              "projection_postings_scanned": 0,
+              "projection_seconds": 0.0,
+              "scratch_files": 0,
+              "scratch_live_bytes": 0,
+              "scratch_peak_bytes": 0,
+              "scratch_read_bytes": 0,
+              "scratch_written_bytes": 0,
+              "sorted_terms": 0,
+              "spilled_families": 0
+            },
+            "memory_limit_bytes": 536870912,
+            "open_seconds": 0.001114542,
+            "schema": "kira.performance/1",
+            "scratch_limit_bytes": 4294967296,
+            "storage": {
+              "actual": "owned",
+              "fallback": null,
+              "file_sha256": "aa57d50b1db20053bbb7fb03e1428aa8662d14ebc3db0be4dfe8315ce9802791",
+              "mapped_bytes": 0,
+              "requested": "owned",
+              "resident_bytes": 395320,
+              "verified": "all sections and incidence relations"
+            }
+          }
+        },
+        {
+          "major_faults": 0,
+          "minor_faults": 646,
+          "output_bytes": 836072,
+          "peak_rss_kib": 6752.0,
+          "process_system_s": 0.007975,
+          "process_user_s": 0.063052,
+          "process_wall_s": 0.07978220899531152,
+          "profile": {
+            "analysis": {
+              "gsea": {
+                "correction_seconds": 0.000291208,
+                "eligible_terms": 480,
+                "evidence_seconds": 4.2e-08,
+                "inference_seconds": 0.048666375,
+                "postings_scanned": 25596,
+                "projection": "postings",
+                "projection_scratch_bytes": 106232,
+                "projection_seconds": 0.001718041,
+                "ranking_seconds": 0.000132042,
+                "worker_scratch_bytes": 75376,
+                "workers": 1
+              },
+              "hash_seconds": 5.2791e-05,
+              "output_seconds": 0.010246042
+            },
+            "elapsed_seconds": 0.067945125,
+            "evidence": "all",
+            "execution": {
+              "bitmap_terms": 0,
+              "bundle_artifacts_verified": 0,
+              "bundle_input_seconds": 0.0,
+              "correction_seconds": 0.0,
+              "counting_seconds": 0.0,
+              "eligible_terms": 0,
+              "estimated_gsea_worker_scratch_bytes": 0,
+              "estimated_ora_peak_bytes": 0,
+              "evidence_seconds": 0.0,
+              "fisher_seconds": 0.0,
+              "global_correction_seconds": 0.0,
+              "gsea_comparisons": 0,
+              "inference_seconds": 0.0,
+              "live_bytes": 2522648,
+              "ora_comparisons": 0,
+              "peak_bytes": 2628880,
+              "peak_workers": 0,
+              "postings_scanned": 0,
+              "projection_cache_bytes": 0,
+              "projection_cache_evictions": 0,
+              "projection_cache_hits": 0,
+              "projection_cache_misses": 0,
+              "projection_postings_scanned": 0,
+              "projection_seconds": 0.0,
+              "scratch_files": 0,
+              "scratch_live_bytes": 0,
+              "scratch_peak_bytes": 0,
+              "scratch_read_bytes": 0,
+              "scratch_written_bytes": 0,
+              "sorted_terms": 0,
+              "spilled_families": 0
+            },
+            "memory_limit_bytes": 536870912,
+            "open_seconds": 0.001370792,
+            "schema": "kira.performance/1",
+            "scratch_limit_bytes": 4294967296,
+            "storage": {
+              "actual": "owned",
+              "fallback": null,
+              "file_sha256": "aa57d50b1db20053bbb7fb03e1428aa8662d14ebc3db0be4dfe8315ce9802791",
+              "mapped_bytes": 0,
+              "requested": "owned",
+              "resident_bytes": 395320,
+              "verified": "all sections and incidence relations"
+            }
+          }
+        },
+        {
+          "major_faults": 0,
+          "minor_faults": 657,
+          "output_bytes": 836072,
+          "peak_rss_kib": 6944.0,
+          "process_system_s": 0.007801,
+          "process_user_s": 0.056943999999999995,
+          "process_wall_s": 0.06866420900041703,
+          "profile": {
+            "analysis": {
+              "gsea": {
+                "correction_seconds": 0.000251458,
+                "eligible_terms": 480,
+                "evidence_seconds": 0.0,
+                "inference_seconds": 0.041696958,
+                "postings_scanned": 25596,
+                "projection": "postings",
+                "projection_scratch_bytes": 106232,
+                "projection_seconds": 0.000459583,
+                "ranking_seconds": 0.000116875,
+                "worker_scratch_bytes": 75376,
+                "workers": 1
+              },
+              "hash_seconds": 4.4791e-05,
+              "output_seconds": 0.012102708
+            },
+            "elapsed_seconds": 0.059580917,
+            "evidence": "all",
+            "execution": {
+              "bitmap_terms": 0,
+              "bundle_artifacts_verified": 0,
+              "bundle_input_seconds": 0.0,
+              "correction_seconds": 0.0,
+              "counting_seconds": 0.0,
+              "eligible_terms": 0,
+              "estimated_gsea_worker_scratch_bytes": 0,
+              "estimated_ora_peak_bytes": 0,
+              "evidence_seconds": 0.0,
+              "fisher_seconds": 0.0,
+              "global_correction_seconds": 0.0,
+              "gsea_comparisons": 0,
+              "inference_seconds": 0.0,
+              "live_bytes": 2522648,
+              "ora_comparisons": 0,
+              "peak_bytes": 2628880,
+              "peak_workers": 0,
+              "postings_scanned": 0,
+              "projection_cache_bytes": 0,
+              "projection_cache_evictions": 0,
+              "projection_cache_hits": 0,
+              "projection_cache_misses": 0,
+              "projection_postings_scanned": 0,
+              "projection_seconds": 0.0,
+              "scratch_files": 0,
+              "scratch_live_bytes": 0,
+              "scratch_peak_bytes": 0,
+              "scratch_read_bytes": 0,
+              "scratch_written_bytes": 0,
+              "sorted_terms": 0,
+              "spilled_families": 0
+            },
+            "memory_limit_bytes": 536870912,
+            "open_seconds": 0.001602917,
+            "schema": "kira.performance/1",
+            "scratch_limit_bytes": 4294967296,
+            "storage": {
+              "actual": "owned",
+              "fallback": null,
+              "file_sha256": "aa57d50b1db20053bbb7fb03e1428aa8662d14ebc3db0be4dfe8315ce9802791",
+              "mapped_bytes": 0,
+              "requested": "owned",
+              "resident_bytes": 395320,
+              "verified": "all sections and incidence relations"
+            }
+          }
+        },
+        {
+          "major_faults": 0,
+          "minor_faults": 647,
+          "output_bytes": 836072,
+          "peak_rss_kib": 6784.0,
+          "process_system_s": 0.009776,
+          "process_user_s": 0.052413999999999995,
+          "process_wall_s": 0.06715450000774581,
+          "profile": {
+            "analysis": {
+              "gsea": {
+                "correction_seconds": 0.000268625,
+                "eligible_terms": 480,
+                "evidence_seconds": 4.1e-08,
+                "inference_seconds": 0.038055666,
+                "postings_scanned": 25596,
+                "projection": "postings",
+                "projection_scratch_bytes": 106232,
+                "projection_seconds": 0.000473583,
+                "ranking_seconds": 0.000124417,
+                "worker_scratch_bytes": 75376,
+                "workers": 1
+              },
+              "hash_seconds": 5.9084e-05,
+              "output_seconds": 0.010524125
+            },
+            "elapsed_seconds": 0.054654083,
+            "evidence": "all",
+            "execution": {
+              "bitmap_terms": 0,
+              "bundle_artifacts_verified": 0,
+              "bundle_input_seconds": 0.0,
+              "correction_seconds": 0.0,
+              "counting_seconds": 0.0,
+              "eligible_terms": 0,
+              "estimated_gsea_worker_scratch_bytes": 0,
+              "estimated_ora_peak_bytes": 0,
+              "evidence_seconds": 0.0,
+              "fisher_seconds": 0.0,
+              "global_correction_seconds": 0.0,
+              "gsea_comparisons": 0,
+              "inference_seconds": 0.0,
+              "live_bytes": 2522648,
+              "ora_comparisons": 0,
+              "peak_bytes": 2628880,
+              "peak_workers": 0,
+              "postings_scanned": 0,
+              "projection_cache_bytes": 0,
+              "projection_cache_evictions": 0,
+              "projection_cache_hits": 0,
+              "projection_cache_misses": 0,
+              "projection_postings_scanned": 0,
+              "projection_seconds": 0.0,
+              "scratch_files": 0,
+              "scratch_live_bytes": 0,
+              "scratch_peak_bytes": 0,
+              "scratch_read_bytes": 0,
+              "scratch_written_bytes": 0,
+              "sorted_terms": 0,
+              "spilled_families": 0
+            },
+            "memory_limit_bytes": 536870912,
+            "open_seconds": 0.001362083,
+            "schema": "kira.performance/1",
+            "scratch_limit_bytes": 4294967296,
+            "storage": {
+              "actual": "owned",
+              "fallback": null,
+              "file_sha256": "aa57d50b1db20053bbb7fb03e1428aa8662d14ebc3db0be4dfe8315ce9802791",
+              "mapped_bytes": 0,
+              "requested": "owned",
+              "resident_bytes": 395320,
+              "verified": "all sections and incidence relations"
+            }
+          }
+        },
+        {
+          "major_faults": 0,
+          "minor_faults": 653,
+          "output_bytes": 836072,
+          "peak_rss_kib": 6880.0,
+          "process_system_s": 0.007673999999999999,
+          "process_user_s": 0.067387,
+          "process_wall_s": 0.08952008299820591,
+          "profile": {
+            "analysis": {
+              "gsea": {
+                "correction_seconds": 0.000254709,
+                "eligible_terms": 480,
+                "evidence_seconds": 0.0,
+                "inference_seconds": 0.060978208,
+                "postings_scanned": 25596,
+                "projection": "postings",
+                "projection_scratch_bytes": 106232,
+                "projection_seconds": 0.000522083,
+                "ranking_seconds": 0.000131167,
+                "worker_scratch_bytes": 75376,
+                "workers": 1
+              },
+              "hash_seconds": 4.3125e-05,
+              "output_seconds": 0.008685875
+            },
+            "elapsed_seconds": 0.081248042,
+            "evidence": "all",
+            "execution": {
+              "bitmap_terms": 0,
+              "bundle_artifacts_verified": 0,
+              "bundle_input_seconds": 0.0,
+              "correction_seconds": 0.0,
+              "counting_seconds": 0.0,
+              "eligible_terms": 0,
+              "estimated_gsea_worker_scratch_bytes": 0,
+              "estimated_ora_peak_bytes": 0,
+              "evidence_seconds": 0.0,
+              "fisher_seconds": 0.0,
+              "global_correction_seconds": 0.0,
+              "gsea_comparisons": 0,
+              "inference_seconds": 0.0,
+              "live_bytes": 2522648,
+              "ora_comparisons": 0,
+              "peak_bytes": 2628880,
+              "peak_workers": 0,
+              "postings_scanned": 0,
+              "projection_cache_bytes": 0,
+              "projection_cache_evictions": 0,
+              "projection_cache_hits": 0,
+              "projection_cache_misses": 0,
+              "projection_postings_scanned": 0,
+              "projection_seconds": 0.0,
+              "scratch_files": 0,
+              "scratch_live_bytes": 0,
+              "scratch_peak_bytes": 0,
+              "scratch_read_bytes": 0,
+              "scratch_written_bytes": 0,
+              "sorted_terms": 0,
+              "spilled_families": 0
+            },
+            "memory_limit_bytes": 536870912,
+            "open_seconds": 0.00145925,
+            "schema": "kira.performance/1",
+            "scratch_limit_bytes": 4294967296,
+            "storage": {
+              "actual": "owned",
+              "fallback": null,
+              "file_sha256": "aa57d50b1db20053bbb7fb03e1428aa8662d14ebc3db0be4dfe8315ce9802791",
+              "mapped_bytes": 0,
+              "requested": "owned",
+              "resident_bytes": 395320,
+              "verified": "all sections and incidence relations"
+            }
+          }
+        },
+        {
+          "major_faults": 0,
+          "minor_faults": 638,
+          "output_bytes": 836072,
+          "peak_rss_kib": 6640.0,
+          "process_system_s": 0.006745999999999999,
+          "process_user_s": 0.054792,
+          "process_wall_s": 0.06897383301111404,
+          "profile": {
+            "analysis": {
+              "gsea": {
+                "correction_seconds": 0.000262333,
+                "eligible_terms": 480,
+                "evidence_seconds": 4.2e-08,
+                "inference_seconds": 0.043841416,
+                "postings_scanned": 25596,
+                "projection": "postings",
+                "projection_scratch_bytes": 106232,
+                "projection_seconds": 0.000455042,
+                "ranking_seconds": 0.000113417,
+                "worker_scratch_bytes": 75376,
+                "workers": 1
+              },
+              "hash_seconds": 4.7834e-05,
+              "output_seconds": 0.011785334
+            },
+            "elapsed_seconds": 0.060286708,
+            "evidence": "all",
+            "execution": {
+              "bitmap_terms": 0,
+              "bundle_artifacts_verified": 0,
+              "bundle_input_seconds": 0.0,
+              "correction_seconds": 0.0,
+              "counting_seconds": 0.0,
+              "eligible_terms": 0,
+              "estimated_gsea_worker_scratch_bytes": 0,
+              "estimated_ora_peak_bytes": 0,
+              "evidence_seconds": 0.0,
+              "fisher_seconds": 0.0,
+              "global_correction_seconds": 0.0,
+              "gsea_comparisons": 0,
+              "inference_seconds": 0.0,
+              "live_bytes": 2522648,
+              "ora_comparisons": 0,
+              "peak_bytes": 2628880,
+              "peak_workers": 0,
+              "postings_scanned": 0,
+              "projection_cache_bytes": 0,
+              "projection_cache_evictions": 0,
+              "projection_cache_hits": 0,
+              "projection_cache_misses": 0,
+              "projection_postings_scanned": 0,
+              "projection_seconds": 0.0,
+              "scratch_files": 0,
+              "scratch_live_bytes": 0,
+              "scratch_peak_bytes": 0,
+              "scratch_read_bytes": 0,
+              "scratch_written_bytes": 0,
+              "sorted_terms": 0,
+              "spilled_families": 0
+            },
+            "memory_limit_bytes": 536870912,
+            "open_seconds": 0.000915375,
+            "schema": "kira.performance/1",
+            "scratch_limit_bytes": 4294967296,
+            "storage": {
+              "actual": "owned",
+              "fallback": null,
+              "file_sha256": "aa57d50b1db20053bbb7fb03e1428aa8662d14ebc3db0be4dfe8315ce9802791",
+              "mapped_bytes": 0,
+              "requested": "owned",
+              "resident_bytes": 395320,
+              "verified": "all sections and incidence relations"
+            }
+          }
+        }
+      ],
+      "summary": {
+        "peak_rss_kib": {
+          "maximum": 6944.0,
+          "median": 6784.0,
+          "minimum": 6640.0
+        },
+        "process_system_s": {
+          "maximum": 0.009776,
+          "median": 0.007975,
+          "minimum": 0.006745999999999999
+        },
+        "process_user_s": {
+          "maximum": 0.067387,
+          "median": 0.056943999999999995,
+          "minimum": 0.052413999999999995
+        },
+        "process_wall_s": {
+          "maximum": 0.10410612499981653,
+          "median": 0.0738230839924654,
+          "minimum": 0.06715450000774581
+        }
+      }
+    },
+    "ora": {
+      "samples": [
+        {
+          "major_faults": 0,
+          "minor_faults": 554,
+          "output_bytes": 216919,
+          "peak_rss_kib": 5328.0,
+          "process_system_s": 0.005449,
+          "process_user_s": 0.006571,
+          "process_wall_s": 0.020254332994227298,
+          "profile": {
+            "analysis": {
+              "hash_seconds": 3.2416e-05,
+              "ora": {
+                "bitmap_terms": 0,
+                "correction_seconds": 2.7125e-05,
+                "counting_seconds": 9.459e-06,
+                "eligible_terms": 479,
+                "estimated_peak_bytes": 778940,
+                "evidence_seconds": 0.000101209,
+                "fisher_seconds": 0.000119167,
+                "posting_terms_touched": 211,
+                "postings_scanned": 295,
+                "projected_bitmap_terms": 0,
+                "projected_postings_scanned": 9729,
+                "projected_sorted_terms": 0,
+                "projection_seconds": 9.3542e-05,
+                "sorted_terms": 0,
+                "workers": 1
+              },
+              "output_seconds": 0.004531708
+            },
+            "elapsed_seconds": 0.008180042,
+            "evidence": "all",
+            "execution": {
+              "bitmap_terms": 0,
+              "bundle_artifacts_verified": 0,
+              "bundle_input_seconds": 0.0,
+              "correction_seconds": 0.0,
+              "counting_seconds": 0.0,
+              "eligible_terms": 0,
+              "estimated_gsea_worker_scratch_bytes": 0,
+              "estimated_ora_peak_bytes": 0,
+              "evidence_seconds": 0.0,
+              "fisher_seconds": 0.0,
+              "global_correction_seconds": 0.0,
+              "gsea_comparisons": 0,
+              "inference_seconds": 0.0,
+              "live_bytes": 894140,
+              "ora_comparisons": 0,
+              "peak_bytes": 894140,
+              "peak_workers": 0,
+              "postings_scanned": 0,
+              "projection_cache_bytes": 0,
+              "projection_cache_evictions": 0,
+              "projection_cache_hits": 0,
+              "projection_cache_misses": 0,
+              "projection_postings_scanned": 0,
+              "projection_seconds": 0.0,
+              "scratch_files": 0,
+              "scratch_live_bytes": 0,
+              "scratch_peak_bytes": 0,
+              "scratch_read_bytes": 0,
+              "scratch_written_bytes": 0,
+              "sorted_terms": 0,
+              "spilled_families": 0
+            },
+            "memory_limit_bytes": 536870912,
+            "open_seconds": 0.0015235,
+            "schema": "kira.performance/1",
+            "scratch_limit_bytes": 4294967296,
+            "storage": {
+              "actual": "owned",
+              "fallback": null,
+              "file_sha256": "aa57d50b1db20053bbb7fb03e1428aa8662d14ebc3db0be4dfe8315ce9802791",
+              "mapped_bytes": 0,
+              "requested": "owned",
+              "resident_bytes": 395320,
+              "verified": "all sections and incidence relations"
+            }
+          }
+        },
+        {
+          "major_faults": 0,
+          "minor_faults": 551,
+          "output_bytes": 216919,
+          "peak_rss_kib": 5280.0,
+          "process_system_s": 0.00403,
+          "process_user_s": 0.005993,
+          "process_wall_s": 0.01268512500973884,
+          "profile": {
+            "analysis": {
+              "hash_seconds": 3.1875e-05,
+              "ora": {
+                "bitmap_terms": 0,
+                "correction_seconds": 2.3083e-05,
+                "counting_seconds": 9.667e-06,
+                "eligible_terms": 479,
+                "estimated_peak_bytes": 778940,
+                "evidence_seconds": 0.000105917,
+                "fisher_seconds": 0.000116542,
+                "posting_terms_touched": 211,
+                "postings_scanned": 295,
+                "projected_bitmap_terms": 0,
+                "projected_postings_scanned": 9729,
+                "projected_sorted_terms": 0,
+                "projection_seconds": 7.8542e-05,
+                "sorted_terms": 0,
+                "workers": 1
+              },
+              "output_seconds": 0.00224375
+            },
+            "elapsed_seconds": 0.005082166,
+            "evidence": "all",
+            "execution": {
+              "bitmap_terms": 0,
+              "bundle_artifacts_verified": 0,
+              "bundle_input_seconds": 0.0,
+              "correction_seconds": 0.0,
+              "counting_seconds": 0.0,
+              "eligible_terms": 0,
+              "estimated_gsea_worker_scratch_bytes": 0,
+              "estimated_ora_peak_bytes": 0,
+              "evidence_seconds": 0.0,
+              "fisher_seconds": 0.0,
+              "global_correction_seconds": 0.0,
+              "gsea_comparisons": 0,
+              "inference_seconds": 0.0,
+              "live_bytes": 894140,
+              "ora_comparisons": 0,
+              "peak_bytes": 894140,
+              "peak_workers": 0,
+              "postings_scanned": 0,
+              "projection_cache_bytes": 0,
+              "projection_cache_evictions": 0,
+              "projection_cache_hits": 0,
+              "projection_cache_misses": 0,
+              "projection_postings_scanned": 0,
+              "projection_seconds": 0.0,
+              "scratch_files": 0,
+              "scratch_live_bytes": 0,
+              "scratch_peak_bytes": 0,
+              "scratch_read_bytes": 0,
+              "scratch_written_bytes": 0,
+              "sorted_terms": 0,
+              "spilled_families": 0
+            },
+            "memory_limit_bytes": 536870912,
+            "open_seconds": 0.001115625,
+            "schema": "kira.performance/1",
+            "scratch_limit_bytes": 4294967296,
+            "storage": {
+              "actual": "owned",
+              "fallback": null,
+              "file_sha256": "aa57d50b1db20053bbb7fb03e1428aa8662d14ebc3db0be4dfe8315ce9802791",
+              "mapped_bytes": 0,
+              "requested": "owned",
+              "resident_bytes": 395320,
+              "verified": "all sections and incidence relations"
+            }
+          }
+        },
+        {
+          "major_faults": 0,
+          "minor_faults": 554,
+          "output_bytes": 216919,
+          "peak_rss_kib": 5328.0,
+          "process_system_s": 0.004724,
+          "process_user_s": 0.006124,
+          "process_wall_s": 0.016535750008188188,
+          "profile": {
+            "analysis": {
+              "hash_seconds": 3.125e-05,
+              "ora": {
+                "bitmap_terms": 0,
+                "correction_seconds": 2.4083e-05,
+                "counting_seconds": 9.417e-06,
+                "eligible_terms": 479,
+                "estimated_peak_bytes": 778940,
+                "evidence_seconds": 0.000102916,
+                "fisher_seconds": 0.0001225,
+                "posting_terms_touched": 211,
+                "postings_scanned": 295,
+                "projected_bitmap_terms": 0,
+                "projected_postings_scanned": 9729,
+                "projected_sorted_terms": 0,
+                "projection_seconds": 7.9083e-05,
+                "sorted_terms": 0,
+                "workers": 1
+              },
+              "output_seconds": 0.002570125
+            },
+            "elapsed_seconds": 0.006018083,
+            "evidence": "all",
+            "execution": {
+              "bitmap_terms": 0,
+              "bundle_artifacts_verified": 0,
+              "bundle_input_seconds": 0.0,
+              "correction_seconds": 0.0,
+              "counting_seconds": 0.0,
+              "eligible_terms": 0,
+              "estimated_gsea_worker_scratch_bytes": 0,
+              "estimated_ora_peak_bytes": 0,
+              "evidence_seconds": 0.0,
+              "fisher_seconds": 0.0,
+              "global_correction_seconds": 0.0,
+              "gsea_comparisons": 0,
+              "inference_seconds": 0.0,
+              "live_bytes": 894140,
+              "ora_comparisons": 0,
+              "peak_bytes": 894140,
+              "peak_workers": 0,
+              "postings_scanned": 0,
+              "projection_cache_bytes": 0,
+              "projection_cache_evictions": 0,
+              "projection_cache_hits": 0,
+              "projection_cache_misses": 0,
+              "projection_postings_scanned": 0,
+              "projection_seconds": 0.0,
+              "scratch_files": 0,
+              "scratch_live_bytes": 0,
+              "scratch_peak_bytes": 0,
+              "scratch_read_bytes": 0,
+              "scratch_written_bytes": 0,
+              "sorted_terms": 0,
+              "spilled_families": 0
+            },
+            "memory_limit_bytes": 536870912,
+            "open_seconds": 0.001050958,
+            "schema": "kira.performance/1",
+            "scratch_limit_bytes": 4294967296,
+            "storage": {
+              "actual": "owned",
+              "fallback": null,
+              "file_sha256": "aa57d50b1db20053bbb7fb03e1428aa8662d14ebc3db0be4dfe8315ce9802791",
+              "mapped_bytes": 0,
+              "requested": "owned",
+              "resident_bytes": 395320,
+              "verified": "all sections and incidence relations"
+            }
+          }
+        },
+        {
+          "major_faults": 0,
+          "minor_faults": 555,
+          "output_bytes": 216919,
+          "peak_rss_kib": 5344.0,
+          "process_system_s": 0.006605,
+          "process_user_s": 0.007833999999999999,
+          "process_wall_s": 0.02442029200028628,
+          "profile": {
+            "analysis": {
+              "hash_seconds": 5.2917e-05,
+              "ora": {
+                "bitmap_terms": 0,
+                "correction_seconds": 4.7083e-05,
+                "counting_seconds": 1.6375e-05,
+                "eligible_terms": 479,
+                "estimated_peak_bytes": 778940,
+                "evidence_seconds": 0.000127667,
+                "fisher_seconds": 0.0002155,
+                "posting_terms_touched": 211,
+                "postings_scanned": 295,
+                "projected_bitmap_terms": 0,
+                "projected_postings_scanned": 9729,
+                "projected_sorted_terms": 0,
+                "projection_seconds": 0.000121292,
+                "sorted_terms": 0,
+                "workers": 1
+              },
+              "output_seconds": 0.005505333
+            },
+            "elapsed_seconds": 0.010031709,
+            "evidence": "all",
+            "execution": {
+              "bitmap_terms": 0,
+              "bundle_artifacts_verified": 0,
+              "bundle_input_seconds": 0.0,
+              "correction_seconds": 0.0,
+              "counting_seconds": 0.0,
+              "eligible_terms": 0,
+              "estimated_gsea_worker_scratch_bytes": 0,
+              "estimated_ora_peak_bytes": 0,
+              "evidence_seconds": 0.0,
+              "fisher_seconds": 0.0,
+              "global_correction_seconds": 0.0,
+              "gsea_comparisons": 0,
+              "inference_seconds": 0.0,
+              "live_bytes": 894140,
+              "ora_comparisons": 0,
+              "peak_bytes": 894140,
+              "peak_workers": 0,
+              "postings_scanned": 0,
+              "projection_cache_bytes": 0,
+              "projection_cache_evictions": 0,
+              "projection_cache_hits": 0,
+              "projection_cache_misses": 0,
+              "projection_postings_scanned": 0,
+              "projection_seconds": 0.0,
+              "scratch_files": 0,
+              "scratch_live_bytes": 0,
+              "scratch_peak_bytes": 0,
+              "scratch_read_bytes": 0,
+              "scratch_written_bytes": 0,
+              "sorted_terms": 0,
+              "spilled_families": 0
+            },
+            "memory_limit_bytes": 536870912,
+            "open_seconds": 0.001461292,
+            "schema": "kira.performance/1",
+            "scratch_limit_bytes": 4294967296,
+            "storage": {
+              "actual": "owned",
+              "fallback": null,
+              "file_sha256": "aa57d50b1db20053bbb7fb03e1428aa8662d14ebc3db0be4dfe8315ce9802791",
+              "mapped_bytes": 0,
+              "requested": "owned",
+              "resident_bytes": 395320,
+              "verified": "all sections and incidence relations"
+            }
+          }
+        },
+        {
+          "major_faults": 0,
+          "minor_faults": 553,
+          "output_bytes": 216919,
+          "peak_rss_kib": 5296.0,
+          "process_system_s": 0.006755,
+          "process_user_s": 0.006238,
+          "process_wall_s": 0.016552041997783817,
+          "profile": {
+            "analysis": {
+              "hash_seconds": 3.3459e-05,
+              "ora": {
+                "bitmap_terms": 0,
+                "correction_seconds": 2.45e-05,
+                "counting_seconds": 9.875e-06,
+                "eligible_terms": 479,
+                "estimated_peak_bytes": 778940,
+                "evidence_seconds": 0.000106,
+                "fisher_seconds": 0.000122625,
+                "posting_terms_touched": 211,
+                "postings_scanned": 295,
+                "projected_bitmap_terms": 0,
+                "projected_postings_scanned": 9729,
+                "projected_sorted_terms": 0,
+                "projection_seconds": 8.0625e-05,
+                "sorted_terms": 0,
+                "workers": 1
+              },
+              "output_seconds": 0.002899708
+            },
+            "elapsed_seconds": 0.006064875,
+            "evidence": "all",
+            "execution": {
+              "bitmap_terms": 0,
+              "bundle_artifacts_verified": 0,
+              "bundle_input_seconds": 0.0,
+              "correction_seconds": 0.0,
+              "counting_seconds": 0.0,
+              "eligible_terms": 0,
+              "estimated_gsea_worker_scratch_bytes": 0,
+              "estimated_ora_peak_bytes": 0,
+              "evidence_seconds": 0.0,
+              "fisher_seconds": 0.0,
+              "global_correction_seconds": 0.0,
+              "gsea_comparisons": 0,
+              "inference_seconds": 0.0,
+              "live_bytes": 894140,
+              "ora_comparisons": 0,
+              "peak_bytes": 894140,
+              "peak_workers": 0,
+              "postings_scanned": 0,
+              "projection_cache_bytes": 0,
+              "projection_cache_evictions": 0,
+              "projection_cache_hits": 0,
+              "projection_cache_misses": 0,
+              "projection_postings_scanned": 0,
+              "projection_seconds": 0.0,
+              "scratch_files": 0,
+              "scratch_live_bytes": 0,
+              "scratch_peak_bytes": 0,
+              "scratch_read_bytes": 0,
+              "scratch_written_bytes": 0,
+              "sorted_terms": 0,
+              "spilled_families": 0
+            },
+            "memory_limit_bytes": 536870912,
+            "open_seconds": 0.001249209,
+            "schema": "kira.performance/1",
+            "scratch_limit_bytes": 4294967296,
+            "storage": {
+              "actual": "owned",
+              "fallback": null,
+              "file_sha256": "aa57d50b1db20053bbb7fb03e1428aa8662d14ebc3db0be4dfe8315ce9802791",
+              "mapped_bytes": 0,
+              "requested": "owned",
+              "resident_bytes": 395320,
+              "verified": "all sections and incidence relations"
+            }
+          }
+        },
+        {
+          "major_faults": 0,
+          "minor_faults": 552,
+          "output_bytes": 216919,
+          "peak_rss_kib": 5296.0,
+          "process_system_s": 0.0045709999999999995,
+          "process_user_s": 0.005931,
+          "process_wall_s": 0.013193083010264672,
+          "profile": {
+            "analysis": {
+              "hash_seconds": 3.0125e-05,
+              "ora": {
+                "bitmap_terms": 0,
+                "correction_seconds": 2.7041e-05,
+                "counting_seconds": 9.125e-06,
+                "eligible_terms": 479,
+                "estimated_peak_bytes": 778940,
+                "evidence_seconds": 0.000104167,
+                "fisher_seconds": 0.000118125,
+                "posting_terms_touched": 211,
+                "postings_scanned": 295,
+                "projected_bitmap_terms": 0,
+                "projected_postings_scanned": 9729,
+                "projected_sorted_terms": 0,
+                "projection_seconds": 7.925e-05,
+                "sorted_terms": 0,
+                "workers": 1
+              },
+              "output_seconds": 0.002233292
+            },
+            "elapsed_seconds": 0.00483725,
+            "evidence": "all",
+            "execution": {
+              "bitmap_terms": 0,
+              "bundle_artifacts_verified": 0,
+              "bundle_input_seconds": 0.0,
+              "correction_seconds": 0.0,
+              "counting_seconds": 0.0,
+              "eligible_terms": 0,
+              "estimated_gsea_worker_scratch_bytes": 0,
+              "estimated_ora_peak_bytes": 0,
+              "evidence_seconds": 0.0,
+              "fisher_seconds": 0.0,
+              "global_correction_seconds": 0.0,
+              "gsea_comparisons": 0,
+              "inference_seconds": 0.0,
+              "live_bytes": 894140,
+              "ora_comparisons": 0,
+              "peak_bytes": 894140,
+              "peak_workers": 0,
+              "postings_scanned": 0,
+              "projection_cache_bytes": 0,
+              "projection_cache_evictions": 0,
+              "projection_cache_hits": 0,
+              "projection_cache_misses": 0,
+              "projection_postings_scanned": 0,
+              "projection_seconds": 0.0,
+              "scratch_files": 0,
+              "scratch_live_bytes": 0,
+              "scratch_peak_bytes": 0,
+              "scratch_read_bytes": 0,
+              "scratch_written_bytes": 0,
+              "sorted_terms": 0,
+              "spilled_families": 0
+            },
+            "memory_limit_bytes": 536870912,
+            "open_seconds": 0.000927417,
+            "schema": "kira.performance/1",
+            "scratch_limit_bytes": 4294967296,
+            "storage": {
+              "actual": "owned",
+              "fallback": null,
+              "file_sha256": "aa57d50b1db20053bbb7fb03e1428aa8662d14ebc3db0be4dfe8315ce9802791",
+              "mapped_bytes": 0,
+              "requested": "owned",
+              "resident_bytes": 395320,
+              "verified": "all sections and incidence relations"
+            }
+          }
+        },
+        {
+          "major_faults": 0,
+          "minor_faults": 552,
+          "output_bytes": 216919,
+          "peak_rss_kib": 5296.0,
+          "process_system_s": 0.004961,
+          "process_user_s": 0.006046999999999999,
+          "process_wall_s": 0.01387895799416583,
+          "profile": {
+            "analysis": {
+              "hash_seconds": 3.0375e-05,
+              "ora": {
+                "bitmap_terms": 0,
+                "correction_seconds": 2.3625e-05,
+                "counting_seconds": 9.334e-06,
+                "eligible_terms": 479,
+                "estimated_peak_bytes": 778940,
+                "evidence_seconds": 0.000104333,
+                "fisher_seconds": 0.000120209,
+                "posting_terms_touched": 211,
+                "postings_scanned": 295,
+                "projected_bitmap_terms": 0,
+                "projected_postings_scanned": 9729,
+                "projected_sorted_terms": 0,
+                "projection_seconds": 7.9875e-05,
+                "sorted_terms": 0,
+                "workers": 1
+              },
+              "output_seconds": 0.002399125
+            },
+            "elapsed_seconds": 0.005272459,
+            "evidence": "all",
+            "execution": {
+              "bitmap_terms": 0,
+              "bundle_artifacts_verified": 0,
+              "bundle_input_seconds": 0.0,
+              "correction_seconds": 0.0,
+              "counting_seconds": 0.0,
+              "eligible_terms": 0,
+              "estimated_gsea_worker_scratch_bytes": 0,
+              "estimated_ora_peak_bytes": 0,
+              "evidence_seconds": 0.0,
+              "fisher_seconds": 0.0,
+              "global_correction_seconds": 0.0,
+              "gsea_comparisons": 0,
+              "inference_seconds": 0.0,
+              "live_bytes": 894140,
+              "ora_comparisons": 0,
+              "peak_bytes": 894140,
+              "peak_workers": 0,
+              "postings_scanned": 0,
+              "projection_cache_bytes": 0,
+              "projection_cache_evictions": 0,
+              "projection_cache_hits": 0,
+              "projection_cache_misses": 0,
+              "projection_postings_scanned": 0,
+              "projection_seconds": 0.0,
+              "scratch_files": 0,
+              "scratch_live_bytes": 0,
+              "scratch_peak_bytes": 0,
+              "scratch_read_bytes": 0,
+              "scratch_written_bytes": 0,
+              "sorted_terms": 0,
+              "spilled_families": 0
+            },
+            "memory_limit_bytes": 536870912,
+            "open_seconds": 0.001131209,
+            "schema": "kira.performance/1",
+            "scratch_limit_bytes": 4294967296,
+            "storage": {
+              "actual": "owned",
+              "fallback": null,
+              "file_sha256": "aa57d50b1db20053bbb7fb03e1428aa8662d14ebc3db0be4dfe8315ce9802791",
+              "mapped_bytes": 0,
+              "requested": "owned",
+              "resident_bytes": 395320,
+              "verified": "all sections and incidence relations"
+            }
+          }
+        }
+      ],
+      "summary": {
+        "peak_rss_kib": {
+          "maximum": 5344.0,
+          "median": 5296.0,
+          "minimum": 5280.0
+        },
+        "process_system_s": {
+          "maximum": 0.006755,
+          "median": 0.004961,
+          "minimum": 0.00403
+        },
+        "process_user_s": {
+          "maximum": 0.007833999999999999,
+          "median": 0.006124,
+          "minimum": 0.005931
+        },
+        "process_wall_s": {
+          "maximum": 0.02442029200028628,
+          "median": 0.016535750008188188,
+          "minimum": 0.01268512500973884
+        }
+      }
+    },
+    "snapshot_access": "owned",
+    "snapshot_bytes": 233024,
+    "snapshot_sha256": "aa57d50b1db20053bbb7fb03e1428aa8662d14ebc3db0be4dfe8315ce9802791"
+  },
+  "native_binary_sha256": "5bdb92c9429f7b8ef3b6bd077ae9062705f8cd3cb513c565da205a95fd2d8acf",
+  "native_revision": "569a251 plus working tree",
+  "native_version": "kira-enrichment 0.2.0",
+  "ora_background": 3072,
+  "ora_foreground": 108,
+  "permutations": 1000,
+  "python_version": "3.15.0b2",
+  "repetitions": 7,
+  "scientific_comparison": {
+    "gsea": {
+      "maximum_absolute_error": {
+        "es": 1.942890293094024e-16,
+        "nes": 0.07343737559451835,
+        "p": 0.08473304473304477,
+        "p_tolerance_fraction": 0.7418672493505171
+      },
+      "terms": 480,
+      "unresolved": 0
+    },
+    "ora": {
+      "maximum_absolute_error": {
+        "adjusted_p": 2.220446049250313e-16,
+        "log_p": 2.886579864025407e-15
+      },
+      "terms": 479,
+      "zero_overlap_terms": 268
+    }
+  },
+  "seed": 42
+}

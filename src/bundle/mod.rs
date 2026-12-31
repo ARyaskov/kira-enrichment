@@ -1,7 +1,13 @@
 //! A complete signed, pre-selection SCG export. Validation and execution share one reader.
+mod artifact;
 mod evidence;
 mod execute;
-use crate::{Database, Error, GeneId, Mapping, Result, input};
+mod global;
+
+use crate::{
+    Database, Error, GeneId, Mapping, Result,
+    execution::{Execution, ExecutionOptions, Reservation},
+};
 pub use execute::*;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -9,6 +15,7 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
     path::Path,
+    time::Instant,
 };
 
 pub const SCHEMA: &str = "kira.scg.enrichment/1";
@@ -65,8 +72,11 @@ pub struct Audit {
 #[derive(Serialize)]
 pub struct Validation {
     pub manifest: Manifest,
+    pub manifest_sha256: String,
     pub strict_universe: bool,
     pub contrasts: Vec<Audit>,
+    #[serde(skip)]
+    _metadata_budget: Reservation,
 }
 
 struct Candidate {
@@ -98,26 +108,25 @@ fn regular(path: &Path, directory: bool) -> Result<()> {
     Ok(())
 }
 
-fn read_json<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T> {
-    regular(path, false)?;
-    require(
-        path.metadata()?.len() <= 64 * 1024 * 1024,
-        "oversized JSON metadata",
-    )?;
-    serde_json::from_reader(input::reader(path)?)
-        .map_err(|e| invalid(format!("{}: {e}", path.display())))
-}
-
 struct Reader<'a, M> {
     root: &'a Path,
     db: &'a Database<M>,
-    annotated: Vec<bool>,
     strict: bool,
+    maximum_tested: usize,
 }
 impl<'a, M: AsRef<[GeneId]>> Reader<'a, M> {
-    fn open(root: &'a Path, db: &'a Database<M>, strict: bool) -> Result<(Self, Manifest)> {
+    fn open(root: &'a Path, db: &'a Database<M>, strict: bool) -> Result<(Self, Manifest, String)> {
         regular(root, true)?;
-        let manifest: Manifest = read_json(&root.join("manifest.json"))?;
+        let (manifest, digest): (Manifest, _) = artifact::parse_and_hash(
+            &root.join("manifest.json"),
+            None,
+            64 * 1024 * 1024,
+            |source| {
+                serde_json::from_reader(source)
+                    .map_err(|error| invalid(format!("manifest.json: {error}")))
+            },
+        )?;
+        let sha256 = digest.iter().map(|byte| format!("{byte:02x}")).collect();
         require(
             manifest.schema == SCHEMA,
             "unsupported manifest.json schema, expected kira.scg.enrichment/1",
@@ -160,20 +169,17 @@ impl<'a, M: AsRef<[GeneId]>> Reader<'a, M> {
                 "duplicate or out-of-order contrast ID",
             )?;
         }
-        let mut annotated = vec![false; db.gene_count()];
-        for s in db.sets() {
-            for &gene in s.members.as_ref() {
-                annotated[gene as usize] = true;
-            }
-        }
+        let maximum_tested = usize::try_from(manifest.input["n_genes"].as_u64().unwrap())
+            .map_err(|_| invalid("manifest gene count exceeds addressable storage"))?;
         Ok((
             Self {
                 root,
                 db,
-                annotated,
                 strict,
+                maximum_tested,
             },
             manifest,
+            sha256,
         ))
     }
     fn contrast(&self, c: &Contrast, ns: &str) -> Result<Data> {
@@ -188,16 +194,11 @@ impl<'a, M: AsRef<[GeneId]>> Reader<'a, M> {
                 .artifacts
                 .get(name)
                 .ok_or_else(|| invalid(format!("missing {name}")))?;
-            let path = dir.join(name);
-            regular(&path, false)?;
             if a.path != format!("contrasts/{}/{name}", c.id) {
                 return Err(invalid(format!("unsafe artifact path for {name}")));
             }
-            if input::digest(&path)? != a.sha256 {
-                return Err(invalid(format!("{name}: SHA-256 checksum mismatch")));
-            }
         }
-        self.read_evidence(&dir, &c.id, ns)
+        self.read_evidence(&dir, c, ns)
     }
 }
 
@@ -206,9 +207,19 @@ fn walk<M: AsRef<[GeneId]>>(
     db: &Database<M>,
     strict: bool,
     selectors: &[String],
+    execution: &Execution,
     mut visit: impl FnMut(&Audit, Vec<Candidate>, Vec<(GeneId, f64)>) -> Result<()>,
 ) -> Result<Validation> {
-    let (reader, manifest) = Reader::open(root, db, strict)?;
+    regular(root, true)?;
+    let manifest_path = root.join("manifest.json");
+    regular(&manifest_path, false)?;
+    let manifest_bytes = usize::try_from(manifest_path.metadata()?.len())
+        .map_err(|_| invalid("oversized manifest"))?;
+    let mut metadata_budget = execution.reserve(
+        "bundle manifest metadata",
+        manifest_bytes.saturating_mul(16),
+    )?;
+    let (reader, manifest, manifest_sha256) = Reader::open(root, db, strict)?;
     let requested: BTreeSet<_> = selectors.iter().collect();
     require(
         requested.len() == selectors.len(),
@@ -222,6 +233,23 @@ fn walk<M: AsRef<[GeneId]>>(
     let mut contrasts = vec![];
     let mut identities = BTreeSet::new();
     for c in &manifest.contrasts {
+        let meta = root.join("contrasts").join(&c.id).join(FILES[4]);
+        regular(&meta, false)?;
+        let metadata_bytes =
+            usize::try_from(meta.metadata()?.len()).map_err(|_| invalid("oversized metadata"))?;
+        metadata_budget.grow(
+            "bundle audited metadata",
+            512_usize.saturating_add(metadata_bytes.saturating_mul(16)),
+        )?;
+        // Tables hold per-gene keys, maps, test-family entries and rank
+        // arrays. Admit a conservative bound before any row is decoded.
+        let bytes = reader
+            .maximum_tested
+            .saturating_mul(512)
+            .saturating_add(64 * 1024);
+        let _contrast_budget =
+            execution.reserve("bundle contrast parsing and ranking input", bytes)?;
+        let input_started = Instant::now();
         let Data {
             audit,
             ora,
@@ -229,6 +257,7 @@ fn walk<M: AsRef<[GeneId]>>(
         } = reader
             .contrast(c, &manifest.gene_id_namespace)
             .map_err(|e| invalid(format!("{}: {e}", c.id)))?;
+        execution.record_bundle_input(FILES.len(), input_started.elapsed().as_secs_f64());
         let m = &audit.metadata;
         check_consistency(&manifest, m)
             .map_err(|e| invalid(format!("{}: contrast_metadata.json: {e}", c.id)))?;
@@ -241,8 +270,10 @@ fn walk<M: AsRef<[GeneId]>>(
     }
     Ok(Validation {
         manifest,
+        manifest_sha256,
         strict_universe: strict,
         contrasts,
+        _metadata_budget: metadata_budget,
     })
 }
 
@@ -252,7 +283,20 @@ pub fn validate<M: AsRef<[GeneId]>>(
     db: &Database<M>,
     strict: bool,
 ) -> Result<Validation> {
-    walk(root, db, strict, &[], |_, _, _| Ok(()))
+    let execution = Execution::new(&ExecutionOptions::default())?;
+    validate_with_execution(root, db, strict, &execution)
+}
+
+/// Validate every contrast subject to the request budget.
+pub fn validate_with_execution<M: AsRef<[GeneId]>>(
+    root: &Path,
+    db: &Database<M>,
+    strict: bool,
+    execution: &Execution,
+) -> Result<Validation> {
+    db.validate()?;
+    let _database = execution.reserve("database resident index", db.resident_bytes())?;
+    walk(root, db, strict, &[], execution, |_, _, _| Ok(()))
 }
 
 fn check_consistency(manifest: &Manifest, m: &Value) -> Result<()> {

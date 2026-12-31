@@ -1,14 +1,19 @@
 //! Measure verified KENRICH open performance via the public readers.
 
-use std::{path::PathBuf, time::Instant};
+use std::{
+    io::{self, Read, Write},
+    path::PathBuf,
+    time::Instant,
+};
 
 use clap::{Parser, ValueEnum};
-use kira_enrichment::{Database, Error, GeneId, Result};
-use serde_json::{Value, json};
+use kira_enrichment::{Database, Result};
+use serde_json::json;
 
 #[derive(Clone, Copy, ValueEnum)]
 enum Reader {
     Owned,
+    Auto,
     Mapped,
 }
 
@@ -18,38 +23,43 @@ struct Args {
     db: PathBuf,
     #[arg(long, value_enum)]
     reader: Reader,
-}
-
-fn statistics(db: &Database<impl AsRef<[GeneId]>>) -> Value {
-    json!({
-        "genes": db.gene_count(),
-        "sets": db.sets().len(),
-        "memberships": db.sets().iter().map(|set| set.members.as_ref().len()).sum::<usize>(),
-    })
+    /// Retain the verified database until the benchmark driver signals on stdin.
+    #[arg(long)]
+    hold: bool,
 }
 
 fn main() -> Result<()> {
     let args = Args::parse();
-    let start = Instant::now();
-    let (open_ms, stats) = match args.reader {
-        Reader::Owned => {
-            let database = Database::open(args.db)?;
-            (
-                start.elapsed().as_secs_f64() * 1000.0,
-                statistics(&database),
-            )
-        }
-        Reader::Mapped => {
-            let database = Database::open_prefer_mapped(args.db)?;
-            let elapsed = start.elapsed().as_secs_f64() * 1000.0;
-            if !database.has_mapped_memberships() {
-                return Err(Error::Invalid(
-                    "benchmark requires a verified mmap and aligned membership section".into(),
-                ));
-            }
-            (elapsed, statistics(&database))
-        }
+    let access = match args.reader {
+        Reader::Owned => "owned",
+        Reader::Auto => "auto",
+        Reader::Mapped => "mapped",
     };
-    println!("{}", json!({"open_ms": open_ms, "counts": stats}));
+    let start = Instant::now();
+    let database = Database::open_access(args.db, access)?;
+    let open_ms = start.elapsed().as_secs_f64() * 1000.0;
+    let start = Instant::now();
+    database.validate()?;
+    let graph_ms = start.elapsed().as_secs_f64() * 1000.0;
+    let counts = json!({
+        "genes": database.gene_count(),
+        "sets": database.sets().len(),
+        "memberships": database.metadata().incidence_count,
+    });
+    println!(
+        "{}",
+        json!({
+            "open_ms": open_ms, "graph_ms": graph_ms, "counts": counts,
+            "requested_access": access, "actual_access": database.access_mode(),
+            "fallback": database.access_fallback(), "mapped_virtual_bytes": database.mapped_bytes(),
+            "managed_resident_bytes": database.resident_bytes(), "file_sha256": database.file_sha256(),
+        })
+    );
+    io::stdout().flush()?;
+    if args.hold {
+        let mut signal = [0];
+        io::stdin().read_exact(&mut signal)?;
+        std::hint::black_box(database);
+    }
     Ok(())
 }

@@ -23,6 +23,7 @@
 
 pub mod bundle;
 mod database;
+pub mod execution;
 pub mod gsea;
 pub mod hardware;
 pub mod input;
@@ -33,9 +34,13 @@ pub mod stats;
 
 pub use database::{
     Database, DatabaseBuilder, DatabaseMetadata, GeneSet, MappedDatabase, Mapping, Memberships,
-    Resource, Species,
+    Resource, SnapshotQuery, SnapshotText, Species,
 };
-pub use ora::{GeneUniverse, OraOptions, OraResult, ora, ora_batch};
+pub use ora::{
+    GeneUniverse, OraBatchProfile, OraCounting, OraEvidence, OraExecution, OraOptions, OraProfile,
+    OraProjection, OraProjectionCache, OraProjectionCacheProfile, OraResult, OraWorkspace, ora,
+    ora_batch, ora_batch_profiled, ora_profiled,
+};
 
 /// A database-local gene key. Persist or exchange the canonical identifier instead.
 pub type GeneId = u32;

@@ -1,5 +1,66 @@
 # Measured benchmarks
 
+## Reproduce the paired comparison
+
+Run from the repository root with Bash, the pinned Rust compiler and Python 3.11 or newer on a POSIX host. The two release directories must contain the CLI and the measurement examples. Each executable builds its own snapshot from identical inputs. Source files remain outside the tree. A full Git history containing the baseline object is required for the archive step.
+
+```bash
+set -euo pipefail
+work="$(mktemp -d)"
+mkdir "$work/base"
+git archive 569a25131b5c6201025648a39192f968cc137c2c21a81f137b837aca3645b891 | tar -x -C "$work/base"
+(cd "$work/base" && cargo build --release --locked --examples --bins)
+cargo build --release --locked --examples --bins
+pair=(python3 -B scripts/benchmark/paired.py --baseline "$work/base/target/release"
+      --candidate target/release --candidate-revision "$(git rev-parse HEAD)")
+"${pair[@]}" --output "$work/smoke.json"
+"${pair[@]}" --full --output "$work/paired.json"
+python3 -B scripts/benchmark/run.py "$work/current.json" --repetitions 7
+```
+
+With licensed local resource files, add `--controls-dir "$RESOURCES"` to the full command. That directory must contain `go-basic.obo`, `YEAST-mod.gaf.gz` and `NCBI2Reactome.txt`. The harness rejects any difference from the pinned [GO](../benchmarks/yeast-go-2026-08-05.json) and [Reactome](../benchmarks/reactome-98.json) SHA-256 values. The recorded full run included those controls. Use `--cpu` and `--ram-bytes` if the host prevents sysctl reads. A manual dispatch of the benchmark workflow runs the synthetic suite on the native POSIX matrix. Normal tests exercise deterministic regressions without timing thresholds.
+
+## Native Apple M1 results
+
+The [seven-repetition example run](../benchmarks/current-m1.json) complements the matched experiments. The [raw paired observations](../benchmarks/paired-m1.json) contain 50 cases, the two sets of release binary hashes, exact command vectors with path substitutions, fixture hashes, section sizes, first-process samples, individual measurements and untimed profiles. The host was an eight-core Apple M1 with 8 GiB RAM on macOS arm64 and rustc 1.100.1. The baseline was clean 569a2513. The candidate was the performance working tree on that revision. File-backed runs used ordinary local files and owned access. The library GSEA example constructs a database in memory.
+
+Each case uses one warmup pair, alternating order and seven measured pairs for short runs or three for heavy runs. Values below are medians. The raw data also includes MAD, ranges and median within-pair ratios. Throughput counts groups per second for grouped analyses and operations per second for single-process operations. Example analysis times exclude fixture construction and serialization. RSS always covers the entire child process, including setup. CLI wall time includes launch, verification, computation and output. The driver decodes output and checks canonical row hashes outside timing. SCG compares all three result arrays. The library examples retain their own numerical checks. Independent tests compare complete rows and diagnostics. First process means first touch in that case, with no cache eviction. Driver memory, hardware counters, controlled cold opens and native macOS PSS are unavailable.
+
+| Case | Pairs | Before / after ms | Before / after rate | Before / after RSS KiB | Candidate workers |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `single` | 3 | 3.86 / 3.67 | 259.3 / 272.6 | 38848 / 41920 | 1 |
+| `ora_1` | 7 | 115.49 / 111.38 | 277.1 / 287.3 | 64640 / 68544 | 1 |
+| `ora_4` | 7 | 34.18 / 32.32 | 936.1 / 990.2 | 69248 / 69040 | 4 |
+| `gsea_1` | 7 | 106.94 / 106.72 | 9.4 / 9.4 | 18976 / 19776 | 1 |
+| `gsea_4` | 7 | 44.30 / 30.95 | 22.6 / 32.3 | 18992 / 19984 | 4 |
+| `ora_dense` | 7 | 9.61 / 9.17 | 104.0 / 109.0 | 7328 / 5600 | 1 |
+| `rank_multilevel` | 7 | 8.49 / 8.31 | 117.7 / 120.3 | 4496 / 4816 | 4 |
+| `gsea-multilevel_8` | 7 | 34.87 / 29.48 | 229.4 / 271.4 | 6960 / 5680 | 4 |
+| `per-group_1024` | 3 | 210.93 / 100.58 | 4854.7 / 10180.8 | 120688 / 10544 | 1 |
+| `global_1024` | 3 | 248.60 / 176.05 | 4119.1 / 5816.4 | 121168 / 12208 | 1 |
+| `spill_1024` | 3 | 223.67 / 482.77 | 4578.2 / 2121.1 | 121216 / 12016 | 1 |
+| `scg_split` | 7 | 9.14 / 8.95 | 109.4 / 111.7 | 4464 / 5120 | n/a |
+| `yeast_build` | 3 | 674.30 / 691.50 | 1.5 / 1.4 | 158304 / 124464 | n/a |
+| `yeast_inspect` | 7 | 51.93 / 4.35 | 19.3 / 229.8 | 40320 / 4224 | n/a |
+| `yeast_validate` | 3 | 132.00 / 154.22 | 7.6 / 6.5 | 118704 / 116368 | n/a |
+| `yeast_ora` | 3 | 190.83 / 173.63 | 5.2 / 5.8 | 136528 / 117216 | 1 |
+| `reactome_build` | 3 | 132.59 / 137.96 | 7.5 / 7.2 | 12480 / 13392 | n/a |
+| `reactome_ora` | 3 | 17.60 / 14.09 | 56.8 / 71.0 | 14448 / 7056 | 1 |
+
+The 32-query ORA example keeps one handle and projects once. The other 31 requests hit the cache. Its first foreground scanned 6,606 postings, touched 2,483 terms and retained all 4,000 eligible rows. The simple GSEA fixture shares one null across terms of each size. The 1, 2, 4, 8, 12 and 16 requested workers were admitted for both repeated examples. The small 16-term comparison requested four and used one. [Forced plans and SIMD](HARDWARE.md) compare sparse, dense, mixed and partial-universe kernels independently. The dense end-to-end fixture selected postings. Its gain cannot be attributed solely to vectorization.
+
+The large comparison uses 1,024 groups with 160 genes and 16 terms each. It recorded 1,023 cache hits after the first projection. Default global adjustment kept the probability sort in memory and wrote 6,917,120 bytes of replay data. Forcing 512-byte sort buffers produced a spill, 12,160,000 total scratch bytes written and a 7,435,392-byte scratch high-water mark. The same scientific row hash matched all runs. The profile accounts for scheduled cache capacity separately from actual process memory. Minor faults fell from 8,286 to 983 under default global correction. No drop in RSS is claimed for every workload.
+
+## Costs and regressions
+
+The synthetic 4,000-term file grew from 2,842,908 to 5,149,440 bytes. The one-worker median build, save and open times changed from 191.73, 19.99 and 4.24 ms to 194.03, 30.10 and 9.52 ms. The extra 17.7 ms of setup divided by the measured 4.1 ms saving per 32-query batch suggests about five batches to amortize setup on this fixture. This estimate depends on the foreground mix and storage. The yeast file grew from 39,356,668 to 40,999,735 bytes. The new reverse keys, reverse offsets and dense words occupied 1,519,532, 56,776 and 119,880 bytes. Reactome grew from 693,732 to 1,050,048 bytes. The additional sections also increase some process peaks.
+
+The full yeast validator took 16.8% longer. It checks the exact transpose, masks and graph, while inspection can skip untouched sections and reduced median minor faults from 2,742 to 487. Small mixed inspection and validation lost 11% and 8% respectively, each below 0.5 ms absolute overhead. Reactome validation lost 5.4%. The single-group global path paid about 0.32 ms for admission, separate correction and replay. The 512-byte forced sort splits sixteen thousand hypotheses into hundreds of runs and performs two bounded merges. It is deliberately slower than the default. Full records fitting an existing read buffer now decode directly from it. Longer records use incremental decoding. See [execution](EXECUTION.md). Shared-host variability makes regression review more useful than an absolute timing gate.
+
+[Sealed Linux arm64 results](KENRICH_FORMAT.md) give the staging cost, true mapped access and private/PSS measurements for 1, 2 and 4 readers. The [R comparison](EXTERNAL_PERFORMANCE.md) separates initialization from analysis. See the [validation matrix](PERFORMANCE_VALIDATION.md) for release gaps, calibration and exact positive controls. The Intel figures below are historical. No new native AVX2 measurement was available.
+
+## Earlier Intel observations
+
 Release examples ran on Linux x86_64 with an Intel Core i7-12700, 32,066,980 kB of reported RAM, kernel 7.0.0-48-generic, and Rust 1.100.1. The host backend was AVX2. Sparse ORA and GSEA paths do not require vectorized inner loops. Test datasets are synthetic, with no biological species or provider release. Five consecutive process runs per configuration produced the medians and ranges below. The measurements use ordinary warm OS caching and did not pin cores.
 
 ```sh
@@ -55,8 +116,6 @@ A single comparison recorded 19.8 ms for the native CLI, 184.5 ms for the GSEApy
 
 On a 24-gene unweighted rare-event example, the exact sign-conditional p-value was 0.00020024. The native multilevel estimate was 0.00016205, compared with 0.00022846 from GSEApy and 0.00008935 from PyFgsea using different seeds. See [raw comparator measurements](../benchmarks/gsea-comparators.json) and the [reproduction script](../tools/validate_gsea_comparators.py).
 
-## Verified KENRICH mmap startup
+## Historical Linux startup
 
 On Linux x86_64 (Intel Core i7-12700, Rust 1.100.1), the reader verified the pinned yeast GO snapshot with 8,210 sets and 379,883 memberships. Across five paired runs on the same sealed in-memory file, median open time was 139.47 ms for owned loading and 128.57 ms for mmap. Process peak RSS was 122,216 KiB and 124,104 KiB respectively. The mmap path avoided copying the membership arrays, but process peak RSS was higher in this workload. Both readers still read and validate all sections and decode the ontology.
-
-To reproduce, compile an aligned KENRICH snapshot from the pinned inputs above, build `cargo build --release --example kenrich_open`, and run `python3 scripts/benchmark/kenrich_open.py target/release/examples/kenrich_open yeast.kenrich` on Linux. This is a warm sealed-file comparison. It does not predict cold-storage behavior or RSS across several processes. [Raw measurements](../benchmarks/kenrich-mmap-yeast.json)

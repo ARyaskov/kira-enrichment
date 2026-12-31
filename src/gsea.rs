@@ -4,7 +4,8 @@ use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashSet};
 use std::fmt;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+use std::time::Instant;
 
 use crate::stats::{Adjustment, adjust};
 use crate::{Database, Error, GeneId, Result};
@@ -92,7 +93,7 @@ impl Default for MultilevelOptions {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum GseaStatus {
     Simple,
@@ -106,7 +107,7 @@ pub enum GseaStatus {
 }
 
 /// The algorithm selected for this hypothesis.
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize)]
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum GseaInferenceRoute {
     None,
@@ -115,7 +116,7 @@ pub enum GseaInferenceRoute {
 }
 
 /// Outcome independent of the selected algorithm and its uncertainty model.
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize)]
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum GseaComputationOutcome {
     Estimated,
@@ -131,7 +132,7 @@ pub enum GseaComputationOutcome {
 }
 
 /// Interpretation of the reported numerical uncertainty.
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize)]
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum GseaUncertaintyReliability {
     Unavailable,
@@ -154,7 +155,7 @@ impl fmt::Display for GseaStatus {
     }
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct LeadingEdgeGene {
     pub id: GeneId,
     /// One-based position in the sorted ranking.
@@ -164,7 +165,7 @@ pub struct LeadingEdgeGene {
     pub contribution: f64,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct GseaResult {
     pub id: String,
     pub collection: String,
@@ -179,6 +180,8 @@ pub struct GseaResult {
     pub adjusted_p: Option<f64>,
     /// Preserves an adjusted probability below the representable f64 range.
     pub log_adjusted_p: Option<f64>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub evidence_omitted: bool,
     pub leading_edge: Vec<GeneId>,
     pub leading_edge_details: Vec<LeadingEdgeGene>,
     pub permutations: usize,
@@ -253,7 +256,15 @@ pub fn gsea(
     universe: &[GeneId],
     options: &GseaOptions,
 ) -> Result<Vec<GseaResult>> {
-    gsea_impl(db, ranking, universe, options, MultilevelRouting::Adaptive)
+    gsea_profiled(
+        db,
+        ranking,
+        universe,
+        options,
+        Projection::Auto,
+        EdgePolicy::All,
+    )
+    .map(|v| v.0)
 }
 
 /// Run multilevel estimation for every score with a usable direction.
@@ -280,7 +291,168 @@ pub fn diagnose_multilevel(
         universe,
         options,
         MultilevelRouting::Diagnostic { fixed_pilot_seed },
+        Projection::Auto,
+        EdgePolicy::All,
     )
+    .map(|v| v.0)
+}
+
+/// Force either exact projection for differential testing or use the work model.
+#[derive(Clone, Copy, Debug, Default, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Projection {
+    #[default]
+    Auto,
+    Forward,
+    Postings,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum EdgePolicy {
+    All,
+    None,
+    Significant(f64),
+}
+
+#[derive(Default, Serialize)]
+pub struct GseaProfile {
+    pub projection: Projection,
+    pub postings_scanned: usize,
+    pub projection_scratch_bytes: usize,
+    pub ranking_seconds: f64,
+    pub projection_seconds: f64,
+    pub inference_seconds: f64,
+    pub correction_seconds: f64,
+    pub evidence_seconds: f64,
+    pub workers: usize,
+    pub worker_scratch_bytes: usize,
+    pub eligible_terms: usize,
+}
+
+pub fn gsea_profiled(
+    db: &Database<impl AsRef<[GeneId]>>,
+    ranking: &[(GeneId, f64)],
+    universe: &[GeneId],
+    options: &GseaOptions,
+    projection: Projection,
+    evidence: EdgePolicy,
+) -> Result<(Vec<GseaResult>, GseaProfile)> {
+    if let EdgePolicy::Significant(p) = evidence
+        && !(0.0..=1.0).contains(&p)
+    {
+        return Err(Error::Invalid("invalid GSEA significance threshold".into()));
+    }
+    gsea_impl(
+        db,
+        ranking,
+        universe,
+        options,
+        MultilevelRouting::Adaptive,
+        projection,
+        evidence,
+    )
+}
+
+// Count eligible spans, prefix-sum and fill in rank order. Reuse the end
+// offsets as write cursors, filling backwards to avoid a second cursor table.
+struct RankIndex {
+    offsets: Vec<usize>,
+    positions: Vec<usize>,
+}
+impl RankIndex {
+    fn project(
+        db: &Database<impl AsRef<[GeneId]>>,
+        rank: &Ranking,
+        opts: &GseaOptions,
+        choice: Projection,
+        profile: &mut GseaProfile,
+    ) -> Result<Option<Self>> {
+        let terms = db.sets();
+        let select = |i: usize| {
+            opts.collections.is_empty()
+                || opts
+                    .collections
+                    .iter()
+                    .any(|c| c == terms[i].collection.as_str())
+        };
+        let edges: usize = rank
+            .genes
+            .iter()
+            .map(|&(id, _)| db.postings(id).len())
+            .sum();
+        let forward: usize = terms
+            .iter()
+            .enumerate()
+            .filter(|&(i, _)| select(i))
+            .map(|(_, s)| s.members.as_ref().len())
+            .sum();
+        let bytes = edges
+            .saturating_add(terms.len() + 1)
+            .saturating_mul(size_of::<usize>());
+        if matches!(choice, Projection::Forward)
+            || (matches!(choice, Projection::Auto)
+                && (bytes > opts.max_workspace_bytes / 2
+                    || edges > forward
+                    || edges < terms.len().saturating_mul(8)))
+        {
+            profile.projection = Projection::Forward;
+            return Ok(None);
+        }
+        if bytes > opts.max_workspace_bytes {
+            return Err(Error::Invalid(format!(
+                "GSEA posting projection requires {bytes} bytes, raise the memory limit"
+            )));
+        }
+        let mut offsets = vec![0usize; terms.len() + 1];
+        for &(id, _) in &rank.genes {
+            for &term in db.postings(id) {
+                offsets[term as usize] += 1;
+            }
+        }
+        let mut total = 0;
+        for (i, c) in offsets[..terms.len()].iter_mut().enumerate() {
+            if select(i) && (opts.min_size..=opts.max_size).contains(c) && *c != rank.genes.len() {
+                total += *c;
+                *c = total;
+            } else {
+                *c = usize::MAX;
+            }
+        }
+        offsets[terms.len()] = total;
+        let mut positions = vec![0; total];
+        for (position, &(id, _)) in rank.genes.iter().enumerate().rev() {
+            for &term in db.postings(id) {
+                let cursor = &mut offsets[term as usize];
+                if *cursor != usize::MAX {
+                    *cursor -= 1;
+                    positions[*cursor] = position;
+                }
+            }
+        }
+        for i in (0..terms.len()).rev() {
+            if offsets[i] == usize::MAX {
+                offsets[i] = offsets[i + 1];
+            }
+        }
+        profile.projection = Projection::Postings;
+        profile.postings_scanned = edges * 2;
+        profile.projection_scratch_bytes =
+            (offsets.capacity() + positions.capacity()) * size_of::<usize>();
+        Ok(Some(Self { offsets, positions }))
+    }
+}
+
+fn leading_details(ranking: &Ranking, hits: &[usize], score: &Score) -> Vec<LeadingEdgeGene> {
+    score
+        .edge
+        .iter(hits)
+        .map(|position| LeadingEdgeGene {
+            id: ranking.genes[position].0,
+            rank: position + 1,
+            score: ranking.genes[position].1,
+            contribution: score.weights.at(ranking, position) / score.total_weight,
+        })
+        .collect()
 }
 
 fn gsea_impl(
@@ -289,11 +461,20 @@ fn gsea_impl(
     universe: &[GeneId],
     options: &GseaOptions,
     routing: MultilevelRouting,
-) -> Result<Vec<GseaResult>> {
+    choice: Projection,
+    evidence: EdgePolicy,
+) -> Result<(Vec<GseaResult>, GseaProfile)> {
+    let start = Instant::now();
+    db.validate()?;
+    let mut profile = GseaProfile::default();
     crate::hardware::check()?;
     validate_options(options)?;
     for collection in &options.collections {
-        if !db.sets().iter().any(|set| &set.collection == collection) {
+        if !db
+            .sets()
+            .iter()
+            .any(|set| set.collection.as_str() == collection)
+        {
             return Err(Error::Invalid(format!(
                 "unknown GSEA collection {collection:?}"
             )));
@@ -302,36 +483,49 @@ fn gsea_impl(
     let ranking = Ranking::new(db.gene_count(), ranking, universe, options.weight)?;
     let mut by_size: BTreeMap<usize, Vec<GseaResult>> = BTreeMap::new();
 
-    for set in db.sets() {
-        if !options.collections.is_empty() && !options.collections.contains(&set.collection) {
-            continue;
-        }
-        let mut hits: Vec<_> = set
-            .members
-            .as_ref()
-            .iter()
-            .filter_map(|&gene| ranking.position(gene))
-            .collect();
+    profile.ranking_seconds = start.elapsed().as_secs_f64();
+    let start = Instant::now();
+    let index = RankIndex::project(db, &ranking, options, choice, &mut profile)?;
+    let mut scratch = Vec::new();
+    for (i, set) in db.sets().iter().enumerate() {
+        let hits = if let Some(index) = &index {
+            &index.positions[index.offsets[i]..index.offsets[i + 1]]
+        } else {
+            if !options.collections.is_empty()
+                && !options
+                    .collections
+                    .iter()
+                    .any(|c| c == set.collection.as_str())
+            {
+                continue;
+            }
+            scratch.clear();
+            scratch.extend(
+                set.members
+                    .as_ref()
+                    .iter()
+                    .filter_map(|&gene| ranking.position(gene)),
+            );
+            if scratch.len() > options.max_size {
+                continue;
+            }
+            scratch.sort_unstable();
+            &scratch[..]
+        };
         if !(options.min_size..=options.max_size).contains(&hits.len())
             || hits.len() == ranking.genes.len()
         {
             continue;
         }
-        hits.sort_unstable();
-        let score = ranking.score(&hits, options.score_type);
-        let edges = score
-            .edge
-            .iter(&hits)
-            .map(|position| LeadingEdgeGene {
-                id: ranking.genes[position].0,
-                rank: position + 1,
-                score: ranking.genes[position].1,
-                contribution: score.weights.at(&ranking, position) / score.total_weight,
-            })
-            .collect::<Vec<_>>();
+        let score = ranking.score(hits, options.score_type);
+        let edges = if matches!(evidence, EdgePolicy::All) {
+            leading_details(&ranking, hits, &score)
+        } else {
+            Vec::new()
+        };
         by_size.entry(hits.len()).or_default().push(GseaResult {
-            id: set.id.clone(),
-            collection: set.collection.clone(),
+            id: set.id.to_string(),
+            collection: set.collection.to_string(),
             original_size: set.members.as_ref().len(),
             effective_size: hits.len(),
             ranking_size: ranking.genes.len(),
@@ -342,6 +536,7 @@ fn gsea_impl(
             log_p_value: None,
             adjusted_p: None,
             log_adjusted_p: None,
+            evidence_omitted: !matches!(evidence, EdgePolicy::All),
             leading_edge: edges.iter().map(|edge| edge.id).collect(),
             leading_edge_details: edges,
             permutations: options.permutations,
@@ -367,8 +562,11 @@ fn gsea_impl(
         });
     }
 
+    drop(index);
+    profile.projection_seconds = start.elapsed().as_secs_f64();
+    let start = Instant::now();
     let mut groups: Vec<_> = by_size.into_iter().collect();
-    let workers = options.threads.min(groups.len());
+    let mut workers = options.threads.min(groups.len());
     if let Some((max_size, _)) = groups.last() {
         let size = *max_size;
         // Estimate retained null scores, Floyd sampler entries, and (when eligible)
@@ -387,22 +585,37 @@ fn gsea_impl(
                 .saturating_add(particle_memberships.saturating_mul(8))
                 .saturating_add(options.multilevel.particles.saturating_mul(64));
         }
-        if bytes_per_worker.saturating_mul(workers) > options.max_workspace_bytes {
+        workers = workers.min(options.max_workspace_bytes / bytes_per_worker);
+        profile.worker_scratch_bytes = bytes_per_worker.saturating_mul(workers);
+        if workers == 0 {
             return Err(Error::Invalid("estimated GSEA null workspace exceeds the configured memory limit; reduce threads or permutations or raise the limit".into()));
         }
     }
+    profile.workers = workers;
     if workers <= 1 {
         infer_groups(&ranking, options, routing, &mut groups)?;
     } else {
+        // Largest estimated job first. A size and both independent RNG
+        // streams always stay together. Restore size order before adjustment.
+        let cost = |(size, rows): &(usize, Vec<GseaResult>)| {
+            size.saturating_mul(options.permutations.saturating_add(
+                if options.method == GseaMethod::Multilevel {
+                    rows.len().saturating_mul(options.multilevel.particles)
+                } else {
+                    rows.len()
+                },
+            ))
+        };
+        groups.sort_by_key(|g| std::cmp::Reverse(cost(g)));
+        let mut batches: Vec<_> = (0..workers).map(|_| (0usize, Vec::new())).collect();
+        for group in groups.drain(..) {
+            let (load, batch) = batches.iter_mut().min_by_key(|b| b.0).unwrap();
+            *load = load.saturating_add(cost(&group));
+            batch.push(group);
+        }
         std::thread::scope(|scope| -> Result<()> {
             let mut pending = Vec::with_capacity(workers);
-            let chunk_size = groups.len() / workers;
-            let remainder = groups.len() % workers;
-            let mut remaining = groups.as_mut_slice();
-            for worker in 0..workers {
-                let (batch, rest) =
-                    remaining.split_at_mut(chunk_size + usize::from(worker < remainder));
-                remaining = rest;
+            for (_, batch) in &mut batches {
                 let ranking = &ranking;
                 pending.push(std::thread::Builder::new().spawn_scoped(scope, move || {
                     infer_groups(ranking, options, routing, batch)
@@ -415,7 +628,11 @@ fn gsea_impl(
             }
             Ok(())
         })?;
+        groups.extend(batches.into_iter().flat_map(|(_, batch)| batch));
+        groups.sort_unstable_by_key(|g| g.0);
     }
+    profile.inference_seconds = start.elapsed().as_secs_f64();
+    let start = Instant::now();
     let mut results: Vec<_> = groups.into_iter().flat_map(|(_, rows)| rows).collect();
     adjust_results(&mut results, options.adjustment)?;
     results.sort_by(|left, right| {
@@ -423,7 +640,40 @@ fn gsea_impl(
             .cmp(&right.collection)
             .then_with(|| left.id.cmp(&right.id))
     });
-    Ok(results)
+    profile.correction_seconds = start.elapsed().as_secs_f64();
+    let start = Instant::now();
+    if let EdgePolicy::Significant(p) = evidence {
+        for row in &mut results {
+            if p > 0. && row.log_adjusted_p.is_some_and(|log| log <= p.ln()) {
+                let i = db
+                    .sets()
+                    .binary_search_by(|s| {
+                        (s.collection.as_str(), s.id.as_str())
+                            .cmp(&(row.collection.as_str(), row.id.as_str()))
+                    })
+                    .map_err(|_| Error::Invalid("missing projected term".into()))?;
+                scratch.clear();
+                scratch.extend(
+                    db.sets()[i]
+                        .members
+                        .as_ref()
+                        .iter()
+                        .filter_map(|&g| ranking.position(g)),
+                );
+                scratch.sort_unstable();
+                row.leading_edge_details = leading_details(
+                    &ranking,
+                    &scratch,
+                    &ranking.score(&scratch, options.score_type),
+                );
+                row.leading_edge = row.leading_edge_details.iter().map(|g| g.id).collect();
+                row.evidence_omitted = false;
+            }
+        }
+    }
+    profile.eligible_terms = results.len();
+    profile.evidence_seconds = start.elapsed().as_secs_f64();
+    Ok((results, profile))
 }
 
 fn adjust_results(results: &mut [GseaResult], adjustment: Adjustment) -> Result<()> {
@@ -447,6 +697,7 @@ fn infer_groups(
     groups: &mut [(usize, Vec<GseaResult>)],
 ) -> Result<()> {
     let mut sampler = Sampler::default();
+    let mut scores = Vec::new();
     for (size, results) in groups {
         let size = *size;
         // Any call reuses only its own size-matched null. The stream depends on
@@ -454,7 +705,7 @@ fn infer_groups(
         let stream = ranking.identity ^ mix(size as u64) ^ options.score_type as u64;
         let seed = mix(options.seed ^ stream);
         let mut rng = Rng(seed);
-        let mut scores = Vec::new();
+        scores.clear();
         scores
             .try_reserve_exact(options.permutations)
             .map_err(|_| Error::Invalid("could not allocate GSEA permutation scores".into()))?;
@@ -1062,8 +1313,12 @@ impl Splitting<'_> {
         survivors: &[Particle],
         cut: f64,
         rng: &mut Rng,
-    ) -> std::result::Result<Vec<Particle>, GseaComputationOutcome> {
-        let mut next = Vec::with_capacity(self.options.particles);
+        next: &mut Vec<Particle>,
+    ) -> std::result::Result<(), GseaComputationOutcome> {
+        next.resize_with(self.options.particles, || Particle {
+            hits: Vec::new(),
+            score: 0.,
+        });
         // Equal-weight systematic resampling gives each parent floor(N/m)
         // or ceil(N/m) children and expectation N/m. A shared random offset
         // removes avoidable multinomial drift without duplicating RNG streams.
@@ -1097,9 +1352,12 @@ impl Splitting<'_> {
             0..0
         };
         let offset = rng.below(survivors.len());
-        for child in 0..self.options.particles {
+        for (child, particle) in next.iter_mut().enumerate() {
             let parent = (child * survivors.len() + offset) / self.options.particles;
-            let mut particle = survivors[parent].clone();
+            // Copy into the previous generation's buffers only after all of
+            // its parents have been consumed. Draw order is unchanged.
+            particle.hits.clone_from(&survivors[parent].hits);
+            particle.score = survivors[parent].score;
             for _ in 0..self.options.moves {
                 // Make the move lazy so the restricted chain is aperiodic,
                 // including on very small universes.
@@ -1142,9 +1400,8 @@ impl Splitting<'_> {
                     particle.hits.insert(hit_index, original);
                 }
             }
-            next.push(particle);
         }
-        Ok(next)
+        Ok(())
     }
 
     fn pilot(
@@ -1153,6 +1410,7 @@ impl Splitting<'_> {
         rng: &mut Rng,
     ) -> std::result::Result<Vec<f64>, GseaComputationOutcome> {
         let mut population = self.population(rng)?;
+        let mut next = Vec::new();
         let mut levels = Vec::new();
         loop {
             population.sort_unstable_by(|a, b| a.score.total_cmp(&b.score));
@@ -1176,7 +1434,8 @@ impl Splitting<'_> {
             }
             let cut = population[start - 1].score;
             levels.push(cut);
-            population = self.transition(&population[start..], cut, rng)?;
+            self.transition(&population[start..], cut, rng, &mut next)?;
+            std::mem::swap(&mut population, &mut next);
         }
     }
 
@@ -1187,14 +1446,23 @@ impl Splitting<'_> {
         rng: &mut Rng,
     ) -> std::result::Result<f64, GseaComputationOutcome> {
         let mut population = self.population(rng)?;
+        let mut next = Vec::new();
         let mut log_probability = 0.0;
         for &cut in levels {
-            population.retain(|particle| particle.score > cut);
-            if population.is_empty() {
+            // Stable compaction without dropping the other hit buffers.
+            let mut count = 0;
+            for i in 0..population.len() {
+                if population[i].score > cut {
+                    population.swap(count, i);
+                    count += 1;
+                }
+            }
+            if count == 0 {
                 return Ok(f64::NEG_INFINITY);
             }
-            log_probability += (population.len() as f64 / self.options.particles as f64).ln();
-            population = self.transition(&population, cut, rng)?;
+            log_probability += (count as f64 / self.options.particles as f64).ln();
+            self.transition(&population[..count], cut, rng, &mut next)?;
+            std::mem::swap(&mut population, &mut next);
         }
         let extreme = population.iter().filter(|p| p.score >= target).count();
         Ok(log_probability + (extreme as f64 / population.len() as f64).ln())
@@ -1811,7 +2079,7 @@ mod tests {
             method: GseaMethod::Multilevel,
             threads: 4,
             permutations: 32,
-            max_workspace_bytes: 1 << 20,
+            max_workspace_bytes: 512 << 10,
             ..GseaOptions::default()
         };
         options.multilevel.max_evaluations = 3;
@@ -1821,8 +2089,23 @@ mod tests {
                 .to_string()
                 .contains("estimated GSEA null workspace")
         );
+        options.max_workspace_bytes = 1 << 20;
+        let (limited, profile) = gsea_profiled(
+            &db,
+            &scores,
+            &ids,
+            &options,
+            Projection::Auto,
+            EdgePolicy::All,
+        )
+        .unwrap();
+        assert_eq!(profile.workers, 1);
         options.max_workspace_bytes = 4 << 20;
         let rows = gsea(&db, &scores, &ids, &options).unwrap();
+        assert_eq!(
+            serde_json::to_vec(&limited).unwrap(),
+            serde_json::to_vec(&rows).unwrap()
+        );
         assert_eq!(rows.len(), 2);
         assert_eq!(rows[0].effective_size, 400);
         assert_eq!(rows[1].effective_size, 4);
@@ -1996,6 +2279,79 @@ mod tests {
             assert_eq!(row.status, GseaStatus::Multilevel);
             assert!((row.p_value.unwrap().ln() - exact.ln()).abs() < 3.0_f64.ln());
             assert!(row.evaluations <= options.multilevel.max_evaluations);
+        }
+    }
+
+    #[test]
+    fn posting_and_forward_projection_preserve_all_diagnostics() {
+        let db = fixture(
+            40,
+            &[
+                ("A", &[0, 1, 2]),
+                ("B", &[0, 3, 7, 9]),
+                ("C", &[31, 35, 36, 38, 39]),
+                ("D", &[0, 1, 2]),
+            ],
+        );
+        let (mut scores, mut ids) = ranking(40);
+        scores.retain(|(id, _)| *id != 7);
+        ids.retain(|&id| id != 7);
+        scores[8].1 = scores[7].1;
+        scores.reverse();
+        for seed in [0, 42, 123] {
+            for method in [GseaMethod::Simple, GseaMethod::Multilevel] {
+                let mut opts = GseaOptions {
+                    method,
+                    seed,
+                    permutations: 64,
+                    ..Default::default()
+                };
+                let (forward, _) = gsea_profiled(
+                    &db,
+                    &scores,
+                    &ids,
+                    &opts,
+                    Projection::Forward,
+                    EdgePolicy::All,
+                )
+                .unwrap();
+                opts.threads = 16;
+                let (reverse, p) = gsea_profiled(
+                    &db,
+                    &scores,
+                    &ids,
+                    &opts,
+                    Projection::Postings,
+                    EdgePolicy::All,
+                )
+                .unwrap();
+                assert_eq!(
+                    serde_json::to_vec(&forward).unwrap(),
+                    serde_json::to_vec(&reverse).unwrap(),
+                    "seed {seed}"
+                );
+                assert_eq!(p.workers, 2);
+                assert!(p.postings_scanned > 0);
+                let (reduced, _) = gsea_profiled(
+                    &db,
+                    &scores,
+                    &ids,
+                    &opts,
+                    Projection::Auto,
+                    EdgePolicy::Significant(0.05),
+                )
+                .unwrap();
+                for (a, b) in forward.iter().zip(&reduced) {
+                    assert_eq!(a.log_p_value, b.log_p_value);
+                    assert_eq!(
+                        b.evidence_omitted,
+                        !a.log_adjusted_p.is_some_and(|v| v <= 0.05_f64.ln())
+                    );
+                    if !b.evidence_omitted {
+                        assert_eq!(a.leading_edge, b.leading_edge);
+                    }
+                }
+            }
         }
     }
 }

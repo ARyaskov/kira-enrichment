@@ -42,7 +42,7 @@ fn main() -> Result<()> {
         .start_seed
         .checked_add(args.seeds)
         .ok_or_else(|| Error::Invalid("diagnostic seed range overflows u64".into()))?;
-    let db = Database::open_prefer_mapped(&args.db)?;
+    let db = Database::open_access(&args.db, "auto")?;
     let namespace = &db.species().canonical_namespace;
     let mut ranking = Vec::new();
     for (index, line) in BufReader::new(File::open(&args.ranking)?)

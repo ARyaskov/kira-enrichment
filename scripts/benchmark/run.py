@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""Measure standalone release examples on Linux with GNU time."""
+"""Measure standalone release examples on POSIX hosts with per-child wait4 accounting."""
 
 import argparse
+import os
+import time
 import json
 from pathlib import Path
 import platform
@@ -11,6 +13,8 @@ import tempfile
 
 
 def read_host_field(path, key):
+    if not Path(path).exists():
+        return None
     for line in Path(path).read_text(encoding="utf-8").splitlines():
         name, found, value = line.partition(":")
         if found and name.strip() == key:
@@ -19,18 +23,40 @@ def read_host_field(path, key):
 
 
 def run(binary, command_args, scratch):
-    counters = scratch / "counters.tsv"
-    result = subprocess.run(
-        ["/usr/bin/time", "-o", str(counters), "-f", "%e\t%U\t%S\t%M", binary, *command_args],
-        check=True, text=True, capture_output=True, timeout=180,
-    )
-    wall, user, system, rss = counters.read_text(encoding="utf-8").strip().split("\t")
-    return json.loads(result.stdout) | {
-        "process_wall_s": float(wall),
-        "process_user_s": float(user),
-        "process_system_s": float(system),
-        "peak_rss_kib": int(rss),
+    result, measurement = measure([binary, *command_args], scratch)
+    return json.loads(result) | measurement
+
+
+def measure(argv, scratch, pass_fds=()):
+    """Child CPU, page faults and high-water RSS, independent of driver memory."""
+    output = scratch / "stdout"
+    with output.open("wb") as stream:
+        start = time.perf_counter()
+        child = subprocess.Popen(argv, stdout=stream, pass_fds=pass_fds)
+        _, status, usage = os.wait4(child.pid, 0)
+        wall = time.perf_counter() - start
+        child.returncode = os.waitstatus_to_exitcode(status)
+        if child.returncode:
+            raise subprocess.CalledProcessError(child.returncode, argv)
+    divisor = 1024 if platform.system() == "Darwin" else 1
+    return output.read_bytes(), {
+        "process_wall_s": wall, "process_user_s": usage.ru_utime, "process_system_s": usage.ru_stime,
+        "peak_rss_kib": usage.ru_maxrss / divisor, "minor_faults": usage.ru_minflt,
+        "major_faults": usage.ru_majflt, "output_bytes": output.stat().st_size,
     }
+
+
+def host():
+    cpu = read_host_field("/proc/cpuinfo", "model name")
+    memory = read_host_field("/proc/meminfo", "MemTotal")
+    if platform.system() == "Darwin":
+        def sysctl(key):
+            data = subprocess.run(["sysctl", "-n", key], capture_output=True, text=True)
+            return data.stdout.strip() if data.returncode == 0 else None
+        cpu, memory = sysctl("machdep.cpu.brand_string"), sysctl("hw.memsize")
+    return {"processor": cpu, "total_memory": memory, "architecture": platform.machine(),
+            "kernel": platform.release(), "os": platform.system(),
+            "rustc": subprocess.check_output(["rustc", "--version"], text=True).strip()}
 
 
 def summarize(rows, keys):
@@ -70,13 +96,7 @@ def main():
         calibration = run(args.example_dir / "gsea_measure", ["calibration"], scratch)
 
     output = {
-        "host": {
-            "processor": read_host_field("/proc/cpuinfo", "model name"),
-            "total_memory": read_host_field("/proc/meminfo", "MemTotal"),
-            "architecture": platform.machine(),
-            "kernel": platform.release(),
-            "rustc": subprocess.run(["rustc", "--version"], check=True, text=True, capture_output=True).stdout.strip(),
-        },
+        "host": host(),
         "repetitions": args.repetitions,
         "measurements": measurements,
         "rare_tail_calibration": calibration,

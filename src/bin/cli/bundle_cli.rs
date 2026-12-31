@@ -13,12 +13,15 @@ pub(super) struct Source {
     #[arg(long)]
     strict_universe: bool,
 }
-pub(super) fn validate(source: Source) -> Result<()> {
-    let db = Database::open_prefer_mapped(&source.db)?;
-    print_json(&bundle::validate(
+pub(super) fn validate(source: Source, rt: &Runtime) -> Result<()> {
+    let exec = rt.execution()?;
+    let db = Database::open_budgeted(&source.db, &rt.db_access, exec.available_bytes())?;
+    db.validate()?;
+    print_json(&bundle::validate_with_execution(
         &source.bundle,
         &db,
         source.strict_universe,
+        &exec,
     )?)
 }
 
@@ -76,9 +79,6 @@ pub(super) struct Run {
     permutations: Option<usize>,
     #[arg(long)]
     weight: Option<f64>,
-    /// Estimated null workspace in MiB, excluding database, ranking and retained results.
-    #[arg(long)]
-    memory_limit: Option<usize>,
     #[arg(long)]
     multilevel_particles: Option<usize>,
     #[arg(long)]
@@ -91,7 +91,7 @@ fn bad(s: &str) -> Error {
 }
 
 impl Run {
-    fn options(&self) -> Result<bundle::Options> {
+    fn options(&self, rt: &Runtime) -> Result<bundle::Options> {
         check_cutoff(self.fdr)?;
         check_cutoff(self.similarity_threshold.unwrap_or(0.7))?;
         let global = matches!(self.scope, CompareScope::Global);
@@ -163,7 +163,6 @@ impl Run {
                 || self.seed.is_some()
                 || self.weight.is_some()
                 || self.permutations.is_some()
-                || self.memory_limit.is_some()
             {
                 return Err(bad("GSEA options require --method gsea or both"));
             }
@@ -188,9 +187,8 @@ impl Run {
                     ScoreType::Negative => gsea::ScoreType::Negative,
                 },
                 multilevel: ml,
-                max_workspace_bytes: self
+                max_workspace_bytes: rt
                     .memory_limit
-                    .unwrap_or(512)
                     .checked_mul(1024 * 1024)
                     .ok_or_else(|| bad("memory limit overflow"))?,
             })
@@ -224,11 +222,12 @@ struct Output<'a> {
     db: &'a MappedDatabase,
     args: &'a Run,
     grouped: csv::Writer<BufWriter<fs::File>>,
-    occurrence: BTreeMap<(String, String, String), Vec<Value>>,
+    occurrence: OccurrenceIndex,
+    rt: &'a Runtime,
     index: Vec<Value>,
 }
 impl Output<'_> {
-    fn comparison(&mut self, c: Comparison<'_>) -> Result<()> {
+    fn comparison(&mut self, mut c: Comparison<'_>) -> Result<()> {
         let db = self.db;
         let m = &c.metadata;
         let id = m["id"].as_str().unwrap();
@@ -251,12 +250,45 @@ impl Output<'_> {
             "analysis_seconds": c.seconds, "unavailable_reason": c.unavailable,
             "family_size": c.family_size,
         });
-        let rows = match &c.results {
+        let mut significant_count = 0;
+        let mut unresolved = 0;
+        let mut record = |collection: &str,
+                          term: &str,
+                          raw: Option<f64>,
+                          log: Option<f64>,
+                          status: &str|
+         -> Result<()> {
+            let hit = fdr > 0. && log.is_some_and(|v| v <= fdr.ln());
+            unresolved += usize::from(log.is_none());
+            if hit {
+                significant_count += 1;
+                let key = ordinal(db, collection, term)?
+                    + if method == "ora" { db.sets().len() } else { 0 };
+                self.occurrence.push(key, self.index.len())?;
+            }
+            self.grouped
+                .serialize((id, dir, method, collection, term, raw, log, hit, status))
+                .map_err(|e| input::csv_error(&self.root.join("pathway_by_group.tsv"), e))?;
+            Ok(())
+        };
+        let tested = match &mut c.results {
             Results::Ora(result) => {
                 write_ids(&out.join("foreground.tsv"), db, &c.foreground)?;
                 summary["foreground_size"] = json!(c.foreground.len());
                 summary["exclusions"] = json!(c.excluded);
-                let rows: Vec<_> = result.iter().map(|r| ora_row(db, r)).collect();
+                for row in result.iter_mut() {
+                    if !self.rt.keep(significant(row, fdr)) {
+                        row.genes = Vec::new();
+                        row.evidence_omitted = true;
+                    }
+                    record(
+                        row.collection,
+                        row.id,
+                        Some(row.log_p),
+                        Some(row.log_adjusted_p),
+                        "defined",
+                    )?;
+                }
                 let group = GroupView {
                     group: id,
                     reference: &m["reference"].to_string(),
@@ -267,57 +299,35 @@ impl Output<'_> {
                     &out,
                     db,
                     group,
-                    &rows,
                     fdr,
                     self.args.similarity_threshold.unwrap_or(0.7),
                 )?;
-                rows
+                result.len()
             }
             Results::Gsea(result) => {
-                let rows = gsea_rows(db, result)?;
-                write_ranked_evidence(&out, db, result, &rows, fdr)?;
-                summary["diagnostics"] = gsea_diagnostics(result);
-                rows
+                for row in result.iter_mut() {
+                    omit_edges(row, self.rt, fdr);
+                    record(
+                        &row.collection,
+                        &row.id,
+                        row.log_p_value,
+                        row.log_adjusted_p,
+                        &row.status.to_string(),
+                    )?;
+                }
+                write_ranked_evidence(&out, db, result, fdr)?;
+                summary["diagnostics"] = gsea_diagnostics(result.iter());
+                result.len()
             }
         };
-        let mut significant = 0;
-        let mut unresolved = 0;
-        for r in &rows {
-            let log = r["log_adjusted_p"].as_f64();
-            let hit = fdr > 0. && log.is_some_and(|v| v <= fdr.ln());
-            unresolved += usize::from(log.is_none());
-            if hit {
-                significant += 1;
-                self.occurrence
-                    .entry((
-                        method.into(),
-                        r["collection"].as_str().unwrap().into(),
-                        r["id"].as_str().unwrap().into(),
-                    ))
-                    .or_default()
-                    .push(json!({"contrast":id,"direction":dir}));
-            }
-            self.grouped
-                .serialize((
-                    id,
-                    dir,
-                    method,
-                    r["collection"].as_str(),
-                    r["id"].as_str(),
-                    r["log_p"].as_f64().or_else(|| r["log_p_value"].as_f64()),
-                    log,
-                    hit,
-                    r["status"].as_str().unwrap_or("defined"),
-                ))
-                .map_err(|e| input::csv_error(&self.root.join("pathway_by_group.tsv"), e))?;
-        }
+        let significant = significant_count;
         let status = if c.unavailable.is_some() {
             "unavailable"
         } else if method == "ora" && c.foreground.is_empty() {
             "empty_foreground"
-        } else if rows.is_empty() {
+        } else if tested == 0 {
             "no_eligible_terms"
-        } else if unresolved == rows.len() {
+        } else if unresolved == tested {
             "unresolved"
         } else if significant == 0 {
             "no_significant_terms"
@@ -325,7 +335,7 @@ impl Output<'_> {
             "ok"
         };
         summary["status"] = json!(status);
-        summary["tested_terms"] = json!(rows.len());
+        summary["tested_terms"] = json!(tested);
         summary["significant_terms"] = json!(significant);
         summary["unresolved_terms"] = json!(unresolved);
         write_json(&out.join("summary.json"), &summary)?;
@@ -334,26 +344,14 @@ impl Output<'_> {
     }
 }
 
-pub(super) fn run(args: Run) -> Result<()> {
+pub(super) fn run(args: Run, rt: &Runtime) -> Result<()> {
     let start = Instant::now();
-    let options = args.options()?;
+    let options = args.options(rt)?;
+    let exec = rt.execution_at(args.fdr)?;
     let source = &args.source;
-    let db = Database::open_prefer_mapped(&source.db)?;
-    let name = args
-        .out
-        .file_name()
-        .ok_or_else(|| bad("invalid output directory"))?
-        .to_string_lossy();
-    if args.out.symlink_metadata().is_ok() {
-        return Err(bad("output directory already exists"));
-    }
-    let parent = args.out.parent().unwrap_or(Path::new("."));
-    fs::create_dir_all(parent)?;
-    let staging = parent.join(format!(".{name}.{}.tmp", std::process::id()));
-    fs::create_dir(&staging)?;
-    let guard = std::mem::DropGuard::new(staging, |p| {
-        let _ = fs::remove_dir_all(p);
-    });
+    let db = Database::open_budgeted(&source.db, &rt.db_access, exec.available_bytes())?;
+    db.validate()?;
+    let guard = Publication::new(&args.out)?;
     let path = guard.join("pathway_by_group.tsv");
     let mut grouped = csv::WriterBuilder::new()
         .delimiter(b'\t')
@@ -377,17 +375,20 @@ pub(super) fn run(args: Run) -> Result<()> {
         args: &args,
         grouped,
         index: vec![],
-        occurrence: BTreeMap::new(),
+        occurrence: OccurrenceIndex::new(&exec, db.sets().len() * 2)?,
+        rt,
     };
-    let audit = bundle::execute(&source.bundle, &db, &options, |c| output.comparison(c))?;
+    let audit = bundle::execute_with_execution(&source.bundle, &db, &options, &exec, |c| {
+        output.comparison(c)
+    })?;
     output.grouped.flush()?;
     drop(output.grouped);
-    let occurrences = output.occurrence.into_iter().map(|((method,collection,id),groups)|{
-        json!({"method":method,"collection":collection,"id":id,"groups":groups})
-    }).collect::<Vec<_>>();
-    write_json(
+    write_occurrences(
         &guard.join("significant_pathway_occurrence.json"),
-        &occurrences,
+        &db,
+        output.occurrence,
+        |i| json!({"contrast":output.index[i]["contrast"],"direction":output.index[i]["direction"]}),
+        true,
     )?;
     write_json(&guard.join("index.json"), &output.index)?;
     let mut info = provenance(
@@ -396,9 +397,15 @@ pub(super) fn run(args: Run) -> Result<()> {
             id_type: Some(audit.manifest.gene_id_namespace.clone()),
         },
         &db,
-        &[("manifest", &source.bundle.join("manifest.json"))],
+        &[(
+            "manifest",
+            &source.bundle.join("manifest.json"),
+            Some(&audit.manifest_sha256),
+        )],
     )?;
     info["threads"] = json!(args.threads);
+    info["database_access"] = json!({"actual":db.access_mode(),"requested":rt.db_access,"fallback":db.access_fallback(),"mapped_bytes":db.mapped_bytes()});
+    info["evidence_policy"] = json!(rt.evidence);
     let ora = options.ora.as_ref().map(|(s,o)|json!({
         "selection": s, "min_size": o.min_size, "alternative": format!("{:?}",o.alternative),
         "per_collection": o.per_collection, "similarity_threshold": args.similarity_threshold.unwrap_or(0.7)
@@ -435,7 +442,6 @@ pub(super) fn run(args: Run) -> Result<()> {
         &guard.join("summary.json"),
         &json!({"comparisons":output.index.len(),"unavailable":unavailable,"index":"index.json","status":if unavailable==output.index.len(){"unavailable"}else{"complete"}}),
     )?;
-    fs::rename(&*guard, &args.out)?;
-    std::mem::DropGuard::dismiss(guard);
-    Ok(())
+    rt.profile(json!({"schema":"kira.performance/1","storage":info["database_access"],"execution":exec.profile(),"elapsed_seconds":start.elapsed().as_secs_f64(),"evidence":rt.evidence,"workers":output.index.iter().filter_map(|v|v["threads_used"].as_u64()).max()}))?;
+    guard.publish()
 }

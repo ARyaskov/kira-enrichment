@@ -4,7 +4,7 @@
 //! projection into the ORA universe. Supporting genes in summaries are the
 //! foreground overlaps recorded by ORA.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{HashMap, HashSet};
 use std::fmt::Write;
 
 use serde::Serialize;
@@ -26,11 +26,81 @@ pub fn jaccard(left: &[GeneId], right: &[GeneId]) -> f64 {
 
 fn sorted_jaccard(left: &[GeneId], right: &[GeneId]) -> f64 {
     let intersection = crate::ora::intersect(left, right).count();
-    let union = left.len() + right.len() - intersection;
+    jaccard_count(left.len(), right.len(), intersection)
+}
+
+fn jaccard_count(left: usize, right: usize, intersection: usize) -> f64 {
+    let union = left + right - intersection;
     if union == 0 {
         1.0
     } else {
         intersection as f64 / union as f64
+    }
+}
+
+struct Candidates {
+    row_by_ordinal: HashMap<usize, usize>,
+    counts: Vec<usize>,
+    touched: Vec<usize>,
+}
+
+impl Candidates {
+    fn new(capacity: usize) -> Self {
+        Self {
+            row_by_ordinal: HashMap::with_capacity(capacity),
+            counts: vec![0; capacity],
+            touched: Vec::new(),
+        }
+    }
+
+    fn insert(&mut self, db: &Database<impl AsRef<[GeneId]>>, row: &OraResult<'_>, index: usize) {
+        let ordinal = db
+            .term_ordinal(row.collection, row.id)
+            .expect("selected term ordinal");
+        self.row_by_ordinal.insert(ordinal, index);
+    }
+
+    fn scan(
+        &mut self,
+        db: &Database<impl AsRef<[GeneId]>>,
+        members: &[GeneId],
+        start: usize,
+        targets: usize,
+        cutoff: f64,
+    ) -> bool {
+        // A zero threshold includes disjoint terms. An empty query can also
+        // match another empty set without appearing in any posting list.
+        if cutoff == 0.0 || members.is_empty() || targets == 0 {
+            return false;
+        }
+        let degree = members
+            .iter()
+            .map(|&gene| db.postings(gene).len())
+            .fold(0usize, usize::saturating_add);
+        // A posting requires a selected-term lookup. Prefer ordered pairwise
+        // intersections when posting work is no smaller than list traversal.
+        if degree.saturating_mul(4) > members.len().saturating_mul(targets) {
+            return false;
+        }
+        for row in self.touched.drain(..) {
+            self.counts[row] = 0;
+        }
+        for &gene in members {
+            for &ordinal in db.postings(gene) {
+                let Some(&row) = self.row_by_ordinal.get(&(ordinal as usize)) else {
+                    continue;
+                };
+                if row < start {
+                    continue;
+                }
+                if self.counts[row] == 0 {
+                    self.touched.push(row);
+                }
+                self.counts[row] += 1;
+            }
+        }
+        self.touched.sort_unstable();
+        true
     }
 }
 
@@ -92,17 +162,7 @@ fn selected<'a, 'b>(
     cutoff: f64,
 ) -> Result<Vec<(&'b OraResult<'b>, &'a [GeneId])>> {
     threshold(cutoff, "adjusted p-value cutoff")?;
-    let sets: BTreeMap<_, _> = db
-        .sets()
-        .iter()
-        .map(|set| {
-            (
-                (set.collection.as_str(), set.id.as_str()),
-                set.members.as_ref(),
-            )
-        })
-        .collect();
-    let mut seen = BTreeSet::new();
+    let mut seen = HashSet::new();
     let mut selected = Vec::new();
     for row in rows {
         if !row.adjusted_p.is_finite()
@@ -126,30 +186,36 @@ fn selected<'a, 'b>(
                 row.collection, row.id
             )));
         }
-        let members = sets.get(&key).ok_or_else(|| {
+        let ordinal = db.term_ordinal(row.collection, row.id).ok_or_else(|| {
             Error::Invalid(format!(
                 "ORA term {:?}/{:?} is absent from the database",
                 row.collection, row.id
             ))
         })?;
-        if row
-            .genes
-            .iter()
-            .any(|&gene| db.gene(gene).is_none() || members.binary_search(&gene).is_err())
+        let members = db.sets()[ordinal].members.as_ref();
+        if (row.evidence_omitted && !row.genes.is_empty())
+            || (!row.evidence_omitted && row.genes.len() != row.overlap)
+            || row
+                .genes
+                .iter()
+                .any(|&gene| members.binary_search(&gene).is_err())
         {
             return Err(Error::Invalid(format!(
                 "invalid supporting gene for {:?}/{:?}",
                 row.collection, row.id
             )));
         }
-        selected.push((row, *members));
+        selected.push((row, members));
     }
-    selected.sort_by(|(a, _), (b, _)| {
+    let order = |(a, _): &(&OraResult<'_>, &[GeneId]), (b, _): &(&OraResult<'_>, &[GeneId])| {
         a.log_adjusted_p
             .total_cmp(&b.log_adjusted_p)
             .then(a.log_p.total_cmp(&b.log_p))
             .then((a.collection, a.id).cmp(&(b.collection, b.id)))
-    });
+    };
+    if !selected.is_sorted_by(|a, b| !order(a, b).is_gt()) {
+        selected.sort_unstable_by(order);
+    }
     Ok(selected)
 }
 
@@ -184,42 +250,69 @@ pub fn simplify_with(
     similarity_cutoff: f64,
     comparison: Similarity,
 ) -> Result<Vec<Theme>> {
-    threshold(similarity_cutoff, "similarity cutoff")?;
     let rows = selected(db, rows, adjusted_cutoff)?;
+    simplify_selected(db, &rows, similarity_cutoff, comparison)
+}
+
+fn simplify_selected(
+    db: &Database<impl AsRef<[GeneId]>>,
+    rows: &[(&OraResult<'_>, &[GeneId])],
+    similarity_cutoff: f64,
+    comparison: Similarity,
+) -> Result<Vec<Theme>> {
+    threshold(similarity_cutoff, "similarity cutoff")?;
     let ontology = match comparison {
         Similarity::Jaccard => None,
         Similarity::Wang => Some(
-            db.ontology()
+            db.ontology()?
                 .ok_or_else(|| Error::Invalid("Wang reduction requires a GO ontology".into()))?,
         ),
     };
     let mut themes: Vec<Theme> = Vec::new();
     let mut representatives: Vec<(&OraResult<'_>, &[GeneId])> = Vec::new();
-    for (row, members) in rows {
-        let mut assignment = None;
-        for (index, &(representative, genes)) in representatives.iter().enumerate() {
-            let similarity = if let Some(graph) = ontology {
-                if row.collection == representative.collection
-                    && matches!(row.collection, "go-bp" | "go-mf" | "go-cc")
-                {
-                    graph.wang_similarity(row.id, representative.id)?
+    let mut candidates = Candidates::new(if ontology.is_none() { rows.len() } else { 0 });
+    for &(row, members) in rows {
+        let assignment = if ontology.is_none()
+            && candidates.scan(db, members, 0, representatives.len(), similarity_cutoff)
+        {
+            candidates.touched.iter().find_map(|&index| {
+                let similarity = jaccard_count(
+                    members.len(),
+                    representatives[index].1.len(),
+                    candidates.counts[index],
+                );
+                (similarity >= similarity_cutoff).then_some((index, similarity))
+            })
+        } else {
+            let mut assignment = None;
+            for (index, &(representative, genes)) in representatives.iter().enumerate() {
+                let similarity = if let Some(graph) = ontology {
+                    if row.collection == representative.collection
+                        && matches!(row.collection, "go-bp" | "go-mf" | "go-cc")
+                    {
+                        graph.wang_similarity(row.id, representative.id)?
+                    } else {
+                        None
+                    }
                 } else {
-                    None
+                    Some(sorted_jaccard(members, genes))
+                };
+                if let Some(similarity) = similarity.filter(|&value| value >= similarity_cutoff) {
+                    assignment = Some((index, similarity));
+                    break;
                 }
-            } else {
-                Some(sorted_jaccard(members, genes))
-            };
-            if let Some(similarity) = similarity.filter(|&value| value >= similarity_cutoff) {
-                assignment = Some((index, similarity));
-                break;
             }
-        }
+            assignment
+        };
         if let Some((index, similarity)) = assignment {
             themes[index].members.push(ThemeMember {
                 term: term(row),
                 similarity,
             });
         } else {
+            if ontology.is_none() {
+                candidates.insert(db, row, representatives.len());
+            }
             representatives.push((row, members));
             themes.push(Theme {
                 representative: term(row),
@@ -241,19 +334,58 @@ pub fn network(
     let rows = selected(db, rows, adjusted_cutoff)?;
     let nodes = rows.iter().map(|(row, _)| term(row)).collect();
     let mut edges = Vec::new();
-    for source in 0..rows.len() {
-        for target in source + 1..rows.len() {
-            let similarity = sorted_jaccard(rows[source].1, rows[target].1);
+    visit_edges(db, &rows, jaccard_cutoff, |edge| {
+        edges.push(edge);
+        Ok(())
+    })?;
+    Ok(Network { nodes, edges })
+}
+
+fn visit_edges(
+    db: &Database<impl AsRef<[GeneId]>>,
+    rows: &[(&OraResult<'_>, &[GeneId])],
+    jaccard_cutoff: f64,
+    mut emit: impl FnMut(Edge) -> Result<()>,
+) -> Result<()> {
+    let mut candidates = Candidates::new(rows.len());
+    for (index, &(row, _)) in rows.iter().enumerate() {
+        candidates.insert(db, row, index);
+    }
+    for (source, &(_, members)) in rows.iter().enumerate() {
+        let mut edge = |target, similarity| {
             if similarity >= jaccard_cutoff {
-                edges.push(Edge {
+                emit(Edge {
                     source,
                     target,
                     jaccard: similarity,
-                });
+                })?;
+            }
+            Ok::<_, Error>(())
+        };
+        if candidates.scan(
+            db,
+            members,
+            source + 1,
+            rows.len() - source - 1,
+            jaccard_cutoff,
+        ) {
+            for &target in &candidates.touched {
+                edge(
+                    target,
+                    jaccard_count(
+                        members.len(),
+                        rows[target].1.len(),
+                        candidates.counts[target],
+                    ),
+                )?;
+            }
+        } else {
+            for (target, &(_, other)) in rows.iter().enumerate().skip(source + 1) {
+                edge(target, sorted_jaccard(members, other))?;
             }
         }
     }
-    Ok(Network { nodes, edges })
+    Ok(())
 }
 
 fn escape(text: &str) -> String {
@@ -277,21 +409,100 @@ fn escape(text: &str) -> String {
     escaped
 }
 
+const GRAPHML_HEADER: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<graphml xmlns=\"http://graphml.graphdrawing.org/xmlns\">\n<key id=\"collection\" for=\"node\" attr.name=\"collection\" attr.type=\"string\"/>\n<key id=\"term_id\" for=\"node\" attr.name=\"term_id\" attr.type=\"string\"/>\n<key id=\"name\" for=\"node\" attr.name=\"name\" attr.type=\"string\"/>\n<key id=\"adjusted_p\" for=\"node\" attr.name=\"adjusted_p\" attr.type=\"double\"/>\n<key id=\"jaccard\" for=\"edge\" attr.name=\"jaccard\" attr.type=\"double\"/>\n<graph id=\"enrichment\" edgedefault=\"undirected\">\n";
+
+fn graphml_node(
+    output: &mut impl std::io::Write,
+    index: usize,
+    collection: &str,
+    id: &str,
+    name: &str,
+    adjusted_p: f64,
+) -> Result<()> {
+    writeln!(
+        output,
+        "<node id=\"n{index}\"><data key=\"collection\">{}</data><data key=\"term_id\">{}</data><data key=\"name\">{}</data><data key=\"adjusted_p\">{}</data></node>",
+        escape(collection),
+        escape(id),
+        escape(name),
+        adjusted_p
+    )?;
+    Ok(())
+}
+
+fn graphml_edge(output: &mut impl std::io::Write, index: usize, edge: &Edge) -> Result<()> {
+    writeln!(
+        output,
+        "<edge id=\"e{index}\" source=\"n{}\" target=\"n{}\"><data key=\"jaccard\">{}</data></edge>",
+        edge.source, edge.target, edge.jaccard
+    )?;
+    Ok(())
+}
+
 impl Network {
     /// Serialize this network as GraphML with deterministic node identifiers.
     pub fn to_graphml(&self) -> String {
-        let mut output = String::from(
-            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<graphml xmlns=\"http://graphml.graphdrawing.org/xmlns\">\n<key id=\"collection\" for=\"node\" attr.name=\"collection\" attr.type=\"string\"/>\n<key id=\"term_id\" for=\"node\" attr.name=\"term_id\" attr.type=\"string\"/>\n<key id=\"name\" for=\"node\" attr.name=\"name\" attr.type=\"string\"/>\n<key id=\"adjusted_p\" for=\"node\" attr.name=\"adjusted_p\" attr.type=\"double\"/>\n<key id=\"jaccard\" for=\"edge\" attr.name=\"jaccard\" attr.type=\"double\"/>\n<graph id=\"enrichment\" edgedefault=\"undirected\">\n",
-        );
+        let mut output = Vec::new();
+        output.extend_from_slice(GRAPHML_HEADER.as_bytes());
         for (index, node) in self.nodes.iter().enumerate() {
-            writeln!(output, "<node id=\"n{index}\"><data key=\"collection\">{}</data><data key=\"term_id\">{}</data><data key=\"name\">{}</data><data key=\"adjusted_p\">{}</data></node>", escape(&node.collection), escape(&node.id), escape(&node.name), node.adjusted_p).unwrap();
+            graphml_node(
+                &mut output,
+                index,
+                &node.collection,
+                &node.id,
+                &node.name,
+                node.adjusted_p,
+            )
+            .expect("writing to Vec");
         }
         for (index, edge) in self.edges.iter().enumerate() {
-            writeln!(output, "<edge id=\"e{index}\" source=\"n{}\" target=\"n{}\"><data key=\"jaccard\">{}</data></edge>", edge.source, edge.target, edge.jaccard).unwrap();
+            graphml_edge(&mut output, index, edge).expect("writing to Vec");
         }
-        output.push_str("</graph>\n</graphml>\n");
-        output
+        output.extend_from_slice(b"</graph>\n</graphml>\n");
+        String::from_utf8(output).expect("GraphML writer emits UTF-8")
     }
+}
+
+/// Write GraphML in canonical significance order with at most one source's
+/// candidate edges in memory.
+pub fn write_network_graphml(
+    mut output: impl std::io::Write,
+    db: &Database<impl AsRef<[GeneId]>>,
+    rows: &[OraResult<'_>],
+    adjusted_cutoff: f64,
+    jaccard_cutoff: f64,
+) -> Result<()> {
+    threshold(jaccard_cutoff, "Jaccard cutoff")?;
+    let rows = selected(db, rows, adjusted_cutoff)?;
+    output.write_all(GRAPHML_HEADER.as_bytes())?;
+    for (index, &(row, _)) in rows.iter().enumerate() {
+        graphml_node(
+            &mut output,
+            index,
+            row.collection,
+            row.id,
+            row.name,
+            row.adjusted_p,
+        )?;
+    }
+    let mut index = 0;
+    visit_edges(db, &rows, jaccard_cutoff, |edge| {
+        graphml_edge(&mut output, index, &edge)?;
+        index += 1;
+        Ok(())
+    })?;
+    output.write_all(b"</graph>\n</graphml>\n")?;
+    output.flush()?;
+    Ok(())
+}
+
+fn require_supporting_genes(rows: &[(&OraResult<'_>, &[GeneId])]) -> Result<()> {
+    if rows.iter().any(|(row, _)| row.evidence_omitted) {
+        return Err(Error::Invalid(
+            "report requires supporting genes omitted by the evidence policy".into(),
+        ));
+    }
+    Ok(())
 }
 
 /// Describe significant terms using only their recorded ORA evidence.
@@ -301,6 +512,7 @@ pub fn interpret(
     adjusted_cutoff: f64,
 ) -> Result<String> {
     let rows = selected(db, rows, adjusted_cutoff)?;
+    require_supporting_genes(&rows)?;
     if rows.is_empty() {
         return Ok("No terms met the adjusted p-value cutoff.\n".into());
     }
@@ -323,6 +535,10 @@ pub fn dotplot_svg(
     cutoff: f64,
 ) -> Result<String> {
     let selected = selected(db, rows, cutoff)?;
+    dotplot_selected(&selected)
+}
+
+fn dotplot_selected(selected: &[(&OraResult<'_>, &[GeneId])]) -> Result<String> {
     let shown = &selected[..selected.len().min(20)];
     let height = 130 + shown.len() * 28;
     let max_fold = shown
@@ -432,54 +648,72 @@ pub fn report_html(
     adjusted_cutoff: f64,
     jaccard_cutoff: f64,
 ) -> Result<String> {
+    let mut report = Vec::new();
+    write_ora_report(&mut report, db, rows, adjusted_cutoff, jaccard_cutoff)?;
+    Ok(String::from_utf8(report).expect("HTML writer emits UTF-8"))
+}
+
+/// Stream the ORA evidence table and its representative themes.
+pub fn write_ora_report(
+    mut output: impl std::io::Write,
+    db: &Database<impl AsRef<[GeneId]>>,
+    rows: &[OraResult<'_>],
+    adjusted_cutoff: f64,
+    jaccard_cutoff: f64,
+) -> Result<()> {
     let selected = selected(db, rows, adjusted_cutoff)?;
-    let themes = simplify(db, rows, adjusted_cutoff, jaccard_cutoff)?;
-    let mut output = String::from(
-        "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Enrichment report</title><style>body{font-family:system-ui,sans-serif;max-width:76rem;margin:2rem auto;padding:0 1rem;color:#172b38}table{border-collapse:collapse;width:100%}th,td{padding:.5rem;border-bottom:1px solid #ccd5db;text-align:left}th{background:#edf3f5}td{overflow-wrap:anywhere}</style></head><body><h1>Enrichment report</h1>",
-    );
-    write!(output, "<p>Species: {} (taxon {}). Adjusted p-value cutoff: {}. Gene-set Jaccard cutoff: {}.</p><p>Similarity uses complete database gene-set memberships. Supporting genes are foreground overlaps.</p>", escape(&db.species().name), db.species().taxonomy_id, adjusted_cutoff, jaccard_cutoff).unwrap();
+    require_supporting_genes(&selected)?;
+    let themes = simplify_selected(db, &selected, jaccard_cutoff, Similarity::Jaccard)?;
+    output.write_all(
+        b"<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Enrichment report</title><style>body{font-family:system-ui,sans-serif;max-width:76rem;margin:2rem auto;padding:0 1rem;color:#172b38}table{border-collapse:collapse;width:100%}th,td{padding:.5rem;border-bottom:1px solid #ccd5db;text-align:left}th{background:#edf3f5}td{overflow-wrap:anywhere}</style></head><body><h1>Enrichment report</h1>",
+    )?;
+    write!(
+        output,
+        "<p>Species: {} (taxon {}). Adjusted p-value cutoff: {}. Gene-set Jaccard cutoff: {}.</p><p>Similarity uses complete database gene-set memberships. Supporting genes are foreground overlaps.</p>",
+        escape(&db.species().name),
+        db.species().taxonomy_id,
+        adjusted_cutoff,
+        jaccard_cutoff
+    )?;
     write!(
         output,
         "<p>{} significant terms; {} greedy representative themes.</p>",
         selected.len(),
         themes.len()
-    )
-    .unwrap();
-    output.push_str("<div style=\"overflow-x:auto\">");
-    output.push_str(&dotplot_svg(db, rows, adjusted_cutoff)?);
-    output.push_str("</div>");
-    output.push_str("<table><thead><tr><th>Collection</th><th>Term</th><th>Name</th><th>Overlap</th><th>Adjusted p-value</th><th>Supporting genes</th></tr></thead><tbody>");
+    )?;
+    output.write_all(b"<div style=\"overflow-x:auto\">")?;
+    output.write_all(dotplot_selected(&selected)?.as_bytes())?;
+    output.write_all(b"</div>")?;
+    output.write_all(b"<table><thead><tr><th>Collection</th><th>Term</th><th>Name</th><th>Overlap</th><th>Adjusted p-value</th><th>Supporting genes</th></tr></thead><tbody>")?;
     for (row, _) in selected {
-        let genes = row
-            .genes
-            .iter()
-            .map(|&id| escape(db.gene(id).expect("validated gene")))
-            .collect::<Vec<_>>()
-            .join(", ");
         write!(
             output,
-            "<tr><td>{}</td><td>{}</td><td>{}</td><td>{}/{}</td><td>{}</td><td>{}</td></tr>",
+            "<tr><td>{}</td><td>{}</td><td>{}</td><td>{}/{}</td><td>{}</td><td>",
             escape(row.collection),
             escape(row.id),
             escape(row.name),
             row.overlap,
             row.foreground,
             row.adjusted_p,
-            genes
-        )
-        .unwrap();
+        )?;
+        for (index, &id) in row.genes.iter().enumerate() {
+            if index != 0 {
+                output.write_all(b", ")?;
+            }
+            output.write_all(escape(db.gene(id).expect("validated gene")).as_bytes())?;
+        }
+        output.write_all(b"</td></tr>")?;
     }
-    output.push_str("</tbody></table><h2>Representative themes</h2><ul>");
+    output.write_all(b"</tbody></table><h2>Representative themes</h2><ul>")?;
     for theme in themes {
         write!(
             output,
             "<li>{} / {}",
             escape(&theme.representative.collection),
             escape(&theme.representative.id)
-        )
-        .unwrap();
+        )?;
         if !theme.members.is_empty() {
-            output.push_str("<ul>");
+            output.write_all(b"<ul>")?;
             for member in theme.members {
                 write!(
                     output,
@@ -487,15 +721,15 @@ pub fn report_html(
                     escape(&member.term.collection),
                     escape(&member.term.id),
                     member.similarity
-                )
-                .unwrap();
+                )?;
             }
-            output.push_str("</ul>");
+            output.write_all(b"</ul>")?;
         }
-        output.push_str("</li>");
+        output.write_all(b"</li>")?;
     }
-    output.push_str("</ul></body></html>\n");
-    Ok(output)
+    output.write_all(b"</ul></body></html>\n")?;
+    output.flush()?;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -548,5 +782,54 @@ mod tests {
                 .contains("supporting genes")
         );
         assert!(network(&db, &results, f64::NAN, 0.3).is_err());
+    }
+
+    #[test]
+    fn posting_candidates_and_zero_cutoff_match_pairwise_reference() {
+        let mut builder = DatabaseBuilder::new(Species {
+            taxonomy_id: 9606,
+            name: "Sparse report".into(),
+            canonical_namespace: "fixture".into(),
+        });
+        for i in 0..96 {
+            builder.add_set(
+                "pairs",
+                &format!("t{i:03}"),
+                "",
+                "",
+                [format!("shared{:03}", i / 2), format!("unique{i:03}")],
+            );
+        }
+        let db = builder.build().unwrap();
+        let universe = GeneUniverse::new(&db, (0..db.gene_count() as GeneId).collect()).unwrap();
+        let results = ora(&universe, &[0, 3, 5], &OraOptions::default()).unwrap();
+        for cutoff in [0.0, 0.3, 1.0] {
+            let actual = network(&db, &results, 1.0, cutoff).unwrap();
+            let mut expected = Vec::new();
+            for (source, left) in actual.nodes.iter().enumerate() {
+                for (target, right) in actual.nodes.iter().enumerate().skip(source + 1) {
+                    let term = |node: &Term| node.id[1..].parse::<usize>().unwrap();
+                    let similarity = if term(left) / 2 == term(right) / 2 {
+                        1.0 / 3.0
+                    } else {
+                        0.0
+                    };
+                    if similarity >= cutoff {
+                        expected.push(Edge {
+                            source,
+                            target,
+                            jaccard: similarity,
+                        });
+                    }
+                }
+            }
+            assert_eq!(actual.edges, expected);
+            let mut streamed = Vec::new();
+            write_network_graphml(&mut streamed, &db, &results, 1.0, cutoff).unwrap();
+            assert_eq!(streamed, actual.to_graphml().as_bytes());
+        }
+        let themes = simplify(&db, &results, 1.0, 0.3).unwrap();
+        assert_eq!(themes.len(), 48);
+        assert!(themes.iter().all(|theme| theme.members.len() == 1));
     }
 }

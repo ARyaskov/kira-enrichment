@@ -21,7 +21,7 @@ The database accepts local gene catalogs and taxon-scoped exact alias tables. It
 
 GO OBO loading validates a directed ontology and supports alternative IDs, ontology aspects, and same-aspect is_a/part_of propagation. GAF 2.2 imports apply taxon, evidence, and polarity filters. A CLI fixture proves that a qualifying annotation reaches its ancestor and that the graph reopens. Reactome and KEGG local memberships and Reactome hierarchy parsing have synthetic unit coverage. The Reactome 98 human mapping also passed direct membership and exact ORA checks. The compiler persists Reactome memberships. The August 5, 2026 GO yeast release was imported and reopened. Three propagated membership sets and two eligible hypergeometric p-values agreed with independent Python graph traversals and integer combination sums. See [GO](GO_ONTOLOGY.md), [Reactome](REACTOME.md), and [KEGG](KEGG.md).
 
-The database stores a checksummed JSON index plus contiguous little-endian membership arrays. It validates structural and integrity invariants and publishes new files atomically to a hard-link-capable filesystem. Owned loading, an OS-verified mmap path, and index-only inspection are implemented. The Linux sealed-file test exercises mmap through the public library and CLI. Persistent inverse postings and metadata-only selective queries within the index remain open. See [format](KENRICH_FORMAT.md).
+The [indexed snapshot](KENRICH_FORMAT.md) has independent section checksums, ordered forward and inverse spans and selected dense masks. Full verification checks the exact transpose and graph. Inspection, dictionary and membership plans restrict reads. The Linux sealed-file test exercises safe mapping through the public library and CLI. See [performance measurements](BENCHMARKS.md) for the cost of building and validating these indexes.
 
 ## Statistical implementation and correctness
 
@@ -61,7 +61,7 @@ Only synthetic fixtures are committed. Keep upstream licenses, releases, checksu
 
 1. Run the exact hosted matrix, Linux NEON and Windows checks. Extend statistical comparisons and FDR/uncertainty calibration.
 2. Benchmark provider datasets and interoperable reference tools under matched statistical families and uncertainty. Profile memory and identify the bound on large batch result retention.
-3. Add persistent inverted postings, selective indexed access, measured dense/sparse selection, and additional resource contract support.
+3. Extend cross-host measurements of planner choices and managed allocation estimates on constrained hosts.
 4. Exercise deployment archives, registry checks, advisory refresh, hosted fuzzing, and trusted publisher configuration before release.
 
 The Git history records the implementation, CI configuration, and real-resource validation in local commits. No remote publication occurred during this work.

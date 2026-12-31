@@ -48,6 +48,20 @@ def prepare_corpora(root, binary):
         timeout=30,
     )
 
+    dense = root / "dense.gmt"
+    dense.write_text(
+        "\t".join(["dense", "Dense incidence", *(f"G{i:04d}" for i in range(513))]) + "\n",
+        encoding="ascii",
+    )
+    subprocess.run(
+        [
+            str(binary), "db", "build", "--species", "Synthetic fixture",
+            "--taxonomy-id", "9606", "--resource-release", "fuzz-v2-dense", "--gmt",
+            str(dense), "--output", str(root / "kenrich/dense.kenrich"),
+        ],
+        cwd=ROOT, check=True, stdout=subprocess.DEVNULL, timeout=30,
+    )
+
 
 def execute(target, corpus, campaign, offline):
     bounds = ["-max_total_time=90", "-runs=1000000"] if campaign else ["-runs=4096"]

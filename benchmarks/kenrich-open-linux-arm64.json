@@ -1,0 +1,660 @@
+{
+  "binary_sha256": "0c87303d5b2ff6fdb2bba19149a89a13575f3c463742efffebd94edd448dba26",
+  "copy_and_seal_seconds": 0.009324244000026738,
+  "counts": {
+    "genes": 20000,
+    "memberships": 1004080,
+    "sets": 4000
+  },
+  "first_process_after_staging": {
+    "mapped": {
+      "actual_access": "mapped",
+      "counts": {
+        "genes": 20000,
+        "memberships": 1004080,
+        "sets": 4000
+      },
+      "fallback": null,
+      "file_sha256": "ffbbc2f1bfd9fcc6466a7296920a16deda7bdf11abe26e0c8f3785fa884285b7",
+      "graph_ms": 0.000417,
+      "major_faults": 0,
+      "managed_resident_bytes": 1024000,
+      "mapped_virtual_bytes": 8734464,
+      "minor_faults": 297,
+      "open_ms": 43.376695,
+      "output_bytes": 315,
+      "peak_rss_kib": 20948.0,
+      "process_system_s": 0.0,
+      "process_user_s": 0.044667,
+      "process_wall_s": 0.0449145210000097,
+      "requested_access": "mapped"
+    },
+    "owned": {
+      "actual_access": "owned",
+      "counts": {
+        "genes": 20000,
+        "memberships": 1004080,
+        "sets": 4000
+      },
+      "fallback": null,
+      "file_sha256": "ffbbc2f1bfd9fcc6466a7296920a16deda7bdf11abe26e0c8f3785fa884285b7",
+      "graph_ms": 0.0005,
+      "major_faults": 11,
+      "managed_resident_bytes": 9757256,
+      "mapped_virtual_bytes": 0,
+      "minor_faults": 708,
+      "open_ms": 55.984125000000006,
+      "output_bytes": 314,
+      "peak_rss_kib": 20948.0,
+      "process_system_s": 0.020968999999999998,
+      "process_user_s": 0.040773,
+      "process_wall_s": 0.06467426400001841,
+      "requested_access": "owned"
+    }
+  },
+  "host": {
+    "architecture": "aarch64",
+    "guest_total_memory": "3052836 kB",
+    "kernel": "7.2.12-orbstack-00394-gbecdd6130068",
+    "machine": "Apple M1, OrbStack Linux guest"
+  },
+  "ordinary_path_auto": {
+    "actual_access": "owned",
+    "counts": {
+      "genes": 20000,
+      "memberships": 1004080,
+      "sets": 4000
+    },
+    "fallback": "safe mapping requires kernel-backed file immutability",
+    "file_sha256": "ffbbc2f1bfd9fcc6466a7296920a16deda7bdf11abe26e0c8f3785fa884285b7",
+    "graph_ms": 0.00033299999999999996,
+    "major_faults": 0,
+    "managed_resident_bytes": 9757256,
+    "mapped_virtual_bytes": 0,
+    "minor_faults": 708,
+    "open_ms": 145.58579999999998,
+    "output_bytes": 380,
+    "peak_rss_kib": 20948.0,
+    "process_system_s": 0.016375999999999998,
+    "process_user_s": 0.131015,
+    "process_wall_s": 0.1477435639999385,
+    "requested_access": "auto"
+  },
+  "paired_open_time_owned_over_mapped": [
+    1.2060001747151792,
+    0.40953969144027497,
+    2.018069869583163,
+    0.650972676535137,
+    1.4625904932814333,
+    0.5622229862165893,
+    1.10650616278363
+  ],
+  "proportional_memory": [
+    {
+      "mode": "owned",
+      "per_process": [
+        {
+          "private_kib": 10132,
+          "pss_kib": 10138,
+          "rss_kib": 10152
+        }
+      ],
+      "process_count": 1,
+      "total_kib": {
+        "private_kib": 10132,
+        "pss_kib": 10138,
+        "rss_kib": 10152
+      }
+    },
+    {
+      "mode": "mapped",
+      "per_process": [
+        {
+          "private_kib": 10508,
+          "pss_kib": 10514,
+          "rss_kib": 10528
+        }
+      ],
+      "process_count": 1,
+      "total_kib": {
+        "private_kib": 10508,
+        "pss_kib": 10514,
+        "rss_kib": 10528
+      }
+    },
+    {
+      "mode": "owned",
+      "per_process": [
+        {
+          "private_kib": 9248,
+          "pss_kib": 9697,
+          "rss_kib": 10160
+        },
+        {
+          "private_kib": 9232,
+          "pss_kib": 9681,
+          "rss_kib": 10144
+        }
+      ],
+      "process_count": 2,
+      "total_kib": {
+        "private_kib": 18480,
+        "pss_kib": 19378,
+        "rss_kib": 20304
+      }
+    },
+    {
+      "mode": "mapped",
+      "per_process": [
+        {
+          "private_kib": 1092,
+          "pss_kib": 5807,
+          "rss_kib": 10536
+        },
+        {
+          "private_kib": 1064,
+          "pss_kib": 5779,
+          "rss_kib": 10508
+        }
+      ],
+      "process_count": 2,
+      "total_kib": {
+        "private_kib": 2156,
+        "pss_kib": 11586,
+        "rss_kib": 21044
+      }
+    },
+    {
+      "mode": "owned",
+      "per_process": [
+        {
+          "private_kib": 9244,
+          "pss_kib": 9469,
+          "rss_kib": 10156
+        },
+        {
+          "private_kib": 9260,
+          "pss_kib": 9485,
+          "rss_kib": 10172
+        },
+        {
+          "private_kib": 9240,
+          "pss_kib": 9465,
+          "rss_kib": 10152
+        },
+        {
+          "private_kib": 9260,
+          "pss_kib": 9485,
+          "rss_kib": 10172
+        }
+      ],
+      "process_count": 4,
+      "total_kib": {
+        "private_kib": 37004,
+        "pss_kib": 37904,
+        "rss_kib": 40652
+      }
+    },
+    {
+      "mode": "mapped",
+      "per_process": [
+        {
+          "private_kib": 1084,
+          "pss_kib": 3442,
+          "rss_kib": 10528
+        },
+        {
+          "private_kib": 1080,
+          "pss_kib": 3438,
+          "rss_kib": 10524
+        },
+        {
+          "private_kib": 1072,
+          "pss_kib": 3430,
+          "rss_kib": 10516
+        },
+        {
+          "private_kib": 1064,
+          "pss_kib": 3422,
+          "rss_kib": 10508
+        }
+      ],
+      "process_count": 4,
+      "total_kib": {
+        "private_kib": 4300,
+        "pss_kib": 13732,
+        "rss_kib": 42076
+      }
+    }
+  ],
+  "revision": "569a251 plus KENRICH performance working tree",
+  "runs": {
+    "mapped": [
+      {
+        "actual_access": "mapped",
+        "counts": {
+          "genes": 20000,
+          "memberships": 1004080,
+          "sets": 4000
+        },
+        "fallback": null,
+        "file_sha256": "ffbbc2f1bfd9fcc6466a7296920a16deda7bdf11abe26e0c8f3785fa884285b7",
+        "graph_ms": 0.00041600000000000003,
+        "major_faults": 0,
+        "managed_resident_bytes": 1024000,
+        "mapped_virtual_bytes": 8734464,
+        "minor_faults": 294,
+        "open_ms": 49.005473,
+        "output_bytes": 329,
+        "peak_rss_kib": 20948.0,
+        "process_system_s": 0.004547,
+        "process_user_s": 0.045474,
+        "process_wall_s": 0.05021076799994262,
+        "requested_access": "mapped"
+      },
+      {
+        "actual_access": "mapped",
+        "counts": {
+          "genes": 20000,
+          "memberships": 1004080,
+          "sets": 4000
+        },
+        "fallback": null,
+        "file_sha256": "ffbbc2f1bfd9fcc6466a7296920a16deda7bdf11abe26e0c8f3785fa884285b7",
+        "graph_ms": 0.00029099999999999997,
+        "major_faults": 0,
+        "managed_resident_bytes": 1024000,
+        "mapped_virtual_bytes": 8734464,
+        "minor_faults": 293,
+        "open_ms": 133.463562,
+        "output_bytes": 330,
+        "peak_rss_kib": 20948.0,
+        "process_system_s": 0.004894,
+        "process_user_s": 0.13050599999999998,
+        "process_wall_s": 0.13563011799999458,
+        "requested_access": "mapped"
+      },
+      {
+        "actual_access": "mapped",
+        "counts": {
+          "genes": 20000,
+          "memberships": 1004080,
+          "sets": 4000
+        },
+        "fallback": null,
+        "file_sha256": "ffbbc2f1bfd9fcc6466a7296920a16deda7bdf11abe26e0c8f3785fa884285b7",
+        "graph_ms": 0.0005,
+        "major_faults": 0,
+        "managed_resident_bytes": 1024000,
+        "mapped_virtual_bytes": 8734464,
+        "minor_faults": 293,
+        "open_ms": 39.823309,
+        "output_bytes": 313,
+        "peak_rss_kib": 20948.0,
+        "process_system_s": 0.005318,
+        "process_user_s": 0.035901999999999996,
+        "process_wall_s": 0.04152062900004694,
+        "requested_access": "mapped"
+      },
+      {
+        "actual_access": "mapped",
+        "counts": {
+          "genes": 20000,
+          "memberships": 1004080,
+          "sets": 4000
+        },
+        "fallback": null,
+        "file_sha256": "ffbbc2f1bfd9fcc6466a7296920a16deda7bdf11abe26e0c8f3785fa884285b7",
+        "graph_ms": 0.000292,
+        "major_faults": 0,
+        "managed_resident_bytes": 1024000,
+        "mapped_virtual_bytes": 8734464,
+        "minor_faults": 296,
+        "open_ms": 73.251947,
+        "output_bytes": 315,
+        "peak_rss_kib": 20948.0,
+        "process_system_s": 0.0030989999999999998,
+        "process_user_s": 0.071287,
+        "process_wall_s": 0.07484606299999541,
+        "requested_access": "mapped"
+      },
+      {
+        "actual_access": "mapped",
+        "counts": {
+          "genes": 20000,
+          "memberships": 1004080,
+          "sets": 4000
+        },
+        "fallback": null,
+        "file_sha256": "ffbbc2f1bfd9fcc6466a7296920a16deda7bdf11abe26e0c8f3785fa884285b7",
+        "graph_ms": 0.000209,
+        "major_faults": 0,
+        "managed_resident_bytes": 1024000,
+        "mapped_virtual_bytes": 8734464,
+        "minor_faults": 298,
+        "open_ms": 55.01099,
+        "output_bytes": 314,
+        "peak_rss_kib": 20948.0,
+        "process_system_s": 0.002817,
+        "process_user_s": 0.053529,
+        "process_wall_s": 0.056602105000024494,
+        "requested_access": "mapped"
+      },
+      {
+        "actual_access": "mapped",
+        "counts": {
+          "genes": 20000,
+          "memberships": 1004080,
+          "sets": 4000
+        },
+        "fallback": null,
+        "file_sha256": "ffbbc2f1bfd9fcc6466a7296920a16deda7bdf11abe26e0c8f3785fa884285b7",
+        "graph_ms": 0.00025,
+        "major_faults": 0,
+        "managed_resident_bytes": 1024000,
+        "mapped_virtual_bytes": 8734464,
+        "minor_faults": 292,
+        "open_ms": 83.237961,
+        "output_bytes": 314,
+        "peak_rss_kib": 20948.0,
+        "process_system_s": 0.009172,
+        "process_user_s": 0.08102,
+        "process_wall_s": 0.09064801600004557,
+        "requested_access": "mapped"
+      },
+      {
+        "actual_access": "mapped",
+        "counts": {
+          "genes": 20000,
+          "memberships": 1004080,
+          "sets": 4000
+        },
+        "fallback": null,
+        "file_sha256": "ffbbc2f1bfd9fcc6466a7296920a16deda7bdf11abe26e0c8f3785fa884285b7",
+        "graph_ms": 0.000375,
+        "major_faults": 0,
+        "managed_resident_bytes": 1024000,
+        "mapped_virtual_bytes": 8734464,
+        "minor_faults": 298,
+        "open_ms": 63.931662,
+        "output_bytes": 315,
+        "peak_rss_kib": 20948.0,
+        "process_system_s": 0.009058,
+        "process_user_s": 0.067033,
+        "process_wall_s": 0.07639822200007984,
+        "requested_access": "mapped"
+      }
+    ],
+    "owned": [
+      {
+        "actual_access": "owned",
+        "counts": {
+          "genes": 20000,
+          "memberships": 1004080,
+          "sets": 4000
+        },
+        "fallback": null,
+        "file_sha256": "ffbbc2f1bfd9fcc6466a7296920a16deda7bdf11abe26e0c8f3785fa884285b7",
+        "graph_ms": 0.000417,
+        "major_faults": 0,
+        "managed_resident_bytes": 9757256,
+        "mapped_virtual_bytes": 0,
+        "minor_faults": 712,
+        "open_ms": 59.100609,
+        "output_bytes": 307,
+        "peak_rss_kib": 20948.0,
+        "process_system_s": 0.013311,
+        "process_user_s": 0.047541,
+        "process_wall_s": 0.0612117489999946,
+        "requested_access": "owned"
+      },
+      {
+        "actual_access": "owned",
+        "counts": {
+          "genes": 20000,
+          "memberships": 1004080,
+          "sets": 4000
+        },
+        "fallback": null,
+        "file_sha256": "ffbbc2f1bfd9fcc6466a7296920a16deda7bdf11abe26e0c8f3785fa884285b7",
+        "graph_ms": 0.000417,
+        "major_faults": 0,
+        "managed_resident_bytes": 9757256,
+        "mapped_virtual_bytes": 0,
+        "minor_faults": 717,
+        "open_ms": 54.658626000000005,
+        "output_bytes": 316,
+        "peak_rss_kib": 20948.0,
+        "process_system_s": 0.009139999999999999,
+        "process_user_s": 0.047008999999999995,
+        "process_wall_s": 0.05641661100003148,
+        "requested_access": "owned"
+      },
+      {
+        "actual_access": "owned",
+        "counts": {
+          "genes": 20000,
+          "memberships": 1004080,
+          "sets": 4000
+        },
+        "fallback": null,
+        "file_sha256": "ffbbc2f1bfd9fcc6466a7296920a16deda7bdf11abe26e0c8f3785fa884285b7",
+        "graph_ms": 0.000417,
+        "major_faults": 0,
+        "managed_resident_bytes": 9757256,
+        "mapped_virtual_bytes": 0,
+        "minor_faults": 707,
+        "open_ms": 80.36622,
+        "output_bytes": 306,
+        "peak_rss_kib": 20948.0,
+        "process_system_s": 0.006692,
+        "process_user_s": 0.07473199999999999,
+        "process_wall_s": 0.08162330400000428,
+        "requested_access": "owned"
+      },
+      {
+        "actual_access": "owned",
+        "counts": {
+          "genes": 20000,
+          "memberships": 1004080,
+          "sets": 4000
+        },
+        "fallback": null,
+        "file_sha256": "ffbbc2f1bfd9fcc6466a7296920a16deda7bdf11abe26e0c8f3785fa884285b7",
+        "graph_ms": 0.0005,
+        "major_faults": 0,
+        "managed_resident_bytes": 9757256,
+        "mapped_virtual_bytes": 0,
+        "minor_faults": 708,
+        "open_ms": 47.685016,
+        "output_bytes": 305,
+        "peak_rss_kib": 20948.0,
+        "process_system_s": 0.0050349999999999995,
+        "process_user_s": 0.044056,
+        "process_wall_s": 0.04939104499999303,
+        "requested_access": "owned"
+      },
+      {
+        "actual_access": "owned",
+        "counts": {
+          "genes": 20000,
+          "memberships": 1004080,
+          "sets": 4000
+        },
+        "fallback": null,
+        "file_sha256": "ffbbc2f1bfd9fcc6466a7296920a16deda7bdf11abe26e0c8f3785fa884285b7",
+        "graph_ms": 0.000417,
+        "major_faults": 0,
+        "managed_resident_bytes": 9757256,
+        "mapped_virtual_bytes": 0,
+        "minor_faults": 714,
+        "open_ms": 80.458551,
+        "output_bytes": 307,
+        "peak_rss_kib": 20948.0,
+        "process_system_s": 0.011869999999999999,
+        "process_user_s": 0.07800599999999999,
+        "process_wall_s": 0.09035523399995782,
+        "requested_access": "owned"
+      },
+      {
+        "actual_access": "owned",
+        "counts": {
+          "genes": 20000,
+          "memberships": 1004080,
+          "sets": 4000
+        },
+        "fallback": null,
+        "file_sha256": "ffbbc2f1bfd9fcc6466a7296920a16deda7bdf11abe26e0c8f3785fa884285b7",
+        "graph_ms": 0.000375,
+        "major_faults": 0,
+        "managed_resident_bytes": 9757256,
+        "mapped_virtual_bytes": 0,
+        "minor_faults": 717,
+        "open_ms": 46.798294999999996,
+        "output_bytes": 316,
+        "peak_rss_kib": 20948.0,
+        "process_system_s": 0.009706,
+        "process_user_s": 0.038826,
+        "process_wall_s": 0.0489842240000371,
+        "requested_access": "owned"
+      },
+      {
+        "actual_access": "owned",
+        "counts": {
+          "genes": 20000,
+          "memberships": 1004080,
+          "sets": 4000
+        },
+        "fallback": null,
+        "file_sha256": "ffbbc2f1bfd9fcc6466a7296920a16deda7bdf11abe26e0c8f3785fa884285b7",
+        "graph_ms": 0.000417,
+        "major_faults": 0,
+        "managed_resident_bytes": 9757256,
+        "mapped_virtual_bytes": 0,
+        "minor_faults": 716,
+        "open_ms": 70.740778,
+        "output_bytes": 307,
+        "peak_rss_kib": 20948.0,
+        "process_system_s": 0.0141,
+        "process_user_s": 0.057811999999999995,
+        "process_wall_s": 0.07284320999997362,
+        "requested_access": "owned"
+      }
+    ]
+  },
+  "snapshot_sha256": "ffbbc2f1bfd9fcc6466a7296920a16deda7bdf11abe26e0c8f3785fa884285b7",
+  "snapshot_size_bytes": 8734464,
+  "sources": [
+    {
+      "name": "catalog.txt",
+      "sha256": "b3d6a83e37487f72f82b5566065ee26325cc0d76dfaaa225b615e1f6ec363bf2"
+    },
+    {
+      "name": "sets.gmt",
+      "sha256": "c71880f42ddfa222b4e9619fe63b78728f3292a8373093c1b40adb0cb0b774d7"
+    }
+  ],
+  "summary": {
+    "mapped": {
+      "graph_ms": {
+        "maximum": 0.0005,
+        "median": 0.000292,
+        "median_absolute_deviation": 8.299999999999998e-05,
+        "minimum": 0.000209
+      },
+      "major_faults": {
+        "maximum": 0,
+        "median": 0,
+        "median_absolute_deviation": 0,
+        "minimum": 0
+      },
+      "minor_faults": {
+        "maximum": 298,
+        "median": 294,
+        "median_absolute_deviation": 2,
+        "minimum": 292
+      },
+      "open_ms": {
+        "maximum": 133.463562,
+        "median": 63.931662,
+        "median_absolute_deviation": 14.926189,
+        "minimum": 39.823309
+      },
+      "peak_rss_kib": {
+        "maximum": 20948.0,
+        "median": 20948.0,
+        "median_absolute_deviation": 0.0,
+        "minimum": 20948.0
+      },
+      "process_system_s": {
+        "maximum": 0.009172,
+        "median": 0.004894,
+        "median_absolute_deviation": 0.0017950000000000002,
+        "minimum": 0.002817
+      },
+      "process_user_s": {
+        "maximum": 0.13050599999999998,
+        "median": 0.067033,
+        "median_absolute_deviation": 0.013987,
+        "minimum": 0.035901999999999996
+      },
+      "process_wall_s": {
+        "maximum": 0.13563011799999458,
+        "median": 0.07484606299999541,
+        "median_absolute_deviation": 0.018243957999970917,
+        "minimum": 0.04152062900004694
+      }
+    },
+    "owned": {
+      "graph_ms": {
+        "maximum": 0.0005,
+        "median": 0.000417,
+        "median_absolute_deviation": 0.0,
+        "minimum": 0.000375
+      },
+      "major_faults": {
+        "maximum": 0,
+        "median": 0,
+        "median_absolute_deviation": 0,
+        "minimum": 0
+      },
+      "minor_faults": {
+        "maximum": 717,
+        "median": 714,
+        "median_absolute_deviation": 3,
+        "minimum": 707
+      },
+      "open_ms": {
+        "maximum": 80.458551,
+        "median": 59.100609,
+        "median_absolute_deviation": 11.640169000000007,
+        "minimum": 46.798294999999996
+      },
+      "peak_rss_kib": {
+        "maximum": 20948.0,
+        "median": 20948.0,
+        "median_absolute_deviation": 0.0,
+        "minimum": 20948.0
+      },
+      "process_system_s": {
+        "maximum": 0.0141,
+        "median": 0.009706,
+        "median_absolute_deviation": 0.0030139999999999993,
+        "minimum": 0.0050349999999999995
+      },
+      "process_user_s": {
+        "maximum": 0.07800599999999999,
+        "median": 0.047541,
+        "median_absolute_deviation": 0.008715,
+        "minimum": 0.038826
+      },
+      "process_wall_s": {
+        "maximum": 0.09035523399995782,
+        "median": 0.0612117489999946,
+        "median_absolute_deviation": 0.01182070400000157,
+        "minimum": 0.0489842240000371
+      }
+    }
+  },
+  "toolchain": "rustc 1.100.1 aarch64-unknown-linux-musl release"
+}

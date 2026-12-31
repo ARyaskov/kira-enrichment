@@ -51,4 +51,6 @@ jobs:
       - name: Install the pinned Miri toolchain
         run: rustup toolchain install nightly-2026-10-13 --profile minimal --component miri --component rust-src
       - name: Exercise the pure parser unit tests
-        run: cargo +nightly-2026-10-13 miri test --locked --lib knowledge::tests
+        run: |
+          cargo +nightly-2026-10-13 miri test --locked --lib knowledge::tests
+          cargo +nightly-2026-10-13 miri test --locked --lib database::layout::tests

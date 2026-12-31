@@ -1,0 +1,300 @@
+{
+  "architecture": "aarch64",
+  "backend": "Neon",
+  "binary_sha256": "aa77f7272c6769c934ff5fc5835018b463b2837ce0a02d5302b75aaaf3b701aa",
+  "cases": [
+    {
+      "dense_selection": false,
+      "iterations_per_sample": 512,
+      "masks": 32,
+      "samples": [
+        {
+          "fused_batch_seconds": 1.392421875e-07,
+          "separate_scans_seconds": 2.6253125e-07
+        },
+        {
+          "fused_batch_seconds": 1.3916015625e-07,
+          "separate_scans_seconds": 3.673515625e-07
+        },
+        {
+          "fused_batch_seconds": 1.3932421875e-07,
+          "separate_scans_seconds": 2.73193359375e-07
+        },
+        {
+          "fused_batch_seconds": 1.4266015625e-07,
+          "separate_scans_seconds": 2.622890625e-07
+        },
+        {
+          "fused_batch_seconds": 1.39404296875e-07,
+          "separate_scans_seconds": 2.62287109375e-07
+        },
+        {
+          "fused_batch_seconds": 2.76935546875e-07,
+          "separate_scans_seconds": 3.18359375e-07
+        },
+        {
+          "fused_batch_seconds": 1.39240234375e-07,
+          "separate_scans_seconds": 2.63671875e-07
+        }
+      ],
+      "words_per_mask": 16
+    },
+    {
+      "dense_selection": true,
+      "iterations_per_sample": 512,
+      "masks": 32,
+      "samples": [
+        {
+          "fused_batch_seconds": 1.3916015625e-07,
+          "separate_scans_seconds": 5.24982421875e-07
+        },
+        {
+          "fused_batch_seconds": 1.392421875e-07,
+          "separate_scans_seconds": 3.52701171875e-07
+        },
+        {
+          "fused_batch_seconds": 1.39404296875e-07,
+          "separate_scans_seconds": 2.6261328125e-07
+        },
+        {
+          "fused_batch_seconds": 1.3916015625e-07,
+          "separate_scans_seconds": 2.6220703125e-07
+        },
+        {
+          "fused_batch_seconds": 1.3916015625e-07,
+          "separate_scans_seconds": 2.6237109375e-07
+        },
+        {
+          "fused_batch_seconds": 1.3916015625e-07,
+          "separate_scans_seconds": 2.622890625e-07
+        },
+        {
+          "fused_batch_seconds": 1.39240234375e-07,
+          "separate_scans_seconds": 2.62369140625e-07
+        }
+      ],
+      "words_per_mask": 16
+    },
+    {
+      "dense_selection": false,
+      "iterations_per_sample": 64,
+      "masks": 32,
+      "samples": [
+        {
+          "fused_batch_seconds": 9.1471875e-07,
+          "separate_scans_seconds": 1.393234375e-06
+        },
+        {
+          "fused_batch_seconds": 9.1340625e-07,
+          "separate_scans_seconds": 1.38996875e-06
+        },
+        {
+          "fused_batch_seconds": 9.1796875e-07,
+          "separate_scans_seconds": 1.393234375e-06
+        },
+        {
+          "fused_batch_seconds": 9.12765625e-07,
+          "separate_scans_seconds": 1.391921875e-06
+        },
+        {
+          "fused_batch_seconds": 9.1146875e-07,
+          "separate_scans_seconds": 1.391921875e-06
+        },
+        {
+          "fused_batch_seconds": 9.16015625e-07,
+          "separate_scans_seconds": 1.38996875e-06
+        },
+        {
+          "fused_batch_seconds": 9.1340625e-07,
+          "separate_scans_seconds": 1.392578125e-06
+        }
+      ],
+      "words_per_mask": 128
+    },
+    {
+      "dense_selection": true,
+      "iterations_per_sample": 64,
+      "masks": 32,
+      "samples": [
+        {
+          "fused_batch_seconds": 9.13421875e-07,
+          "separate_scans_seconds": 1.391921875e-06
+        },
+        {
+          "fused_batch_seconds": 9.12765625e-07,
+          "separate_scans_seconds": 1.390625e-06
+        },
+        {
+          "fused_batch_seconds": 9.1015625e-07,
+          "separate_scans_seconds": 1.391921875e-06
+        },
+        {
+          "fused_batch_seconds": 9.13421875e-07,
+          "separate_scans_seconds": 1.389984375e-06
+        },
+        {
+          "fused_batch_seconds": 9.1471875e-07,
+          "separate_scans_seconds": 1.3919375e-06
+        },
+        {
+          "fused_batch_seconds": 9.1471875e-07,
+          "separate_scans_seconds": 1.3893125e-06
+        },
+        {
+          "fused_batch_seconds": 9.1146875e-07,
+          "separate_scans_seconds": 1.391921875e-06
+        }
+      ],
+      "words_per_mask": 128
+    },
+    {
+      "dense_selection": false,
+      "iterations_per_sample": 16,
+      "masks": 32,
+      "samples": [
+        {
+          "fused_batch_seconds": 7.48175e-06,
+          "separate_scans_seconds": 1.22864375e-05
+        },
+        {
+          "fused_batch_seconds": 7.4765625e-06,
+          "separate_scans_seconds": 1.225e-05
+        },
+        {
+          "fused_batch_seconds": 7.4635e-06,
+          "separate_scans_seconds": 1.22291875e-05
+        },
+        {
+          "fused_batch_seconds": 7.4609375e-06,
+          "separate_scans_seconds": 1.2239625e-05
+        },
+        {
+          "fused_batch_seconds": 7.546875e-06,
+          "separate_scans_seconds": 1.22448125e-05
+        },
+        {
+          "fused_batch_seconds": 7.4765625e-06,
+          "separate_scans_seconds": 1.3291625e-05
+        },
+        {
+          "fused_batch_seconds": 8.1614375e-06,
+          "separate_scans_seconds": 1.35676875e-05
+        }
+      ],
+      "words_per_mask": 1024
+    },
+    {
+      "dense_selection": true,
+      "iterations_per_sample": 16,
+      "masks": 32,
+      "samples": [
+        {
+          "fused_batch_seconds": 8.1796875e-06,
+          "separate_scans_seconds": 1.34426875e-05
+        },
+        {
+          "fused_batch_seconds": 8.184875e-06,
+          "separate_scans_seconds": 1.3453125e-05
+        },
+        {
+          "fused_batch_seconds": 8.190125e-06,
+          "separate_scans_seconds": 1.3453125e-05
+        },
+        {
+          "fused_batch_seconds": 8.1953125e-06,
+          "separate_scans_seconds": 1.3453125e-05
+        },
+        {
+          "fused_batch_seconds": 8.4453125e-06,
+          "separate_scans_seconds": 1.34765625e-05
+        },
+        {
+          "fused_batch_seconds": 8.1953125e-06,
+          "separate_scans_seconds": 1.3458375e-05
+        },
+        {
+          "fused_batch_seconds": 8.2109375e-06,
+          "separate_scans_seconds": 1.34609375e-05
+        }
+      ],
+      "words_per_mask": 1024
+    },
+    {
+      "dense_selection": false,
+      "iterations_per_sample": 16,
+      "masks": 32,
+      "samples": [
+        {
+          "fused_batch_seconds": 6.78958125e-05,
+          "separate_scans_seconds": 0.000132671875
+        },
+        {
+          "fused_batch_seconds": 7.53073125e-05,
+          "separate_scans_seconds": 0.0001274895625
+        },
+        {
+          "fused_batch_seconds": 7.113025e-05,
+          "separate_scans_seconds": 0.000129770875
+        },
+        {
+          "fused_batch_seconds": 7.0684875e-05,
+          "separate_scans_seconds": 0.0001391614375
+        },
+        {
+          "fused_batch_seconds": 0.0001026510625,
+          "separate_scans_seconds": 0.0001279739375
+        },
+        {
+          "fused_batch_seconds": 7.25208125e-05,
+          "separate_scans_seconds": 0.00014665625
+        },
+        {
+          "fused_batch_seconds": 6.625525e-05,
+          "separate_scans_seconds": 0.0001295416875
+        }
+      ],
+      "words_per_mask": 8192
+    },
+    {
+      "dense_selection": true,
+      "iterations_per_sample": 16,
+      "masks": 32,
+      "samples": [
+        {
+          "fused_batch_seconds": 7.08801875e-05,
+          "separate_scans_seconds": 0.000139783875
+        },
+        {
+          "fused_batch_seconds": 7.08515625e-05,
+          "separate_scans_seconds": 0.00015956775
+        },
+        {
+          "fused_batch_seconds": 8.18359375e-05,
+          "separate_scans_seconds": 0.0001655989375
+        },
+        {
+          "fused_batch_seconds": 6.6046875e-05,
+          "separate_scans_seconds": 0.0001288333125
+        },
+        {
+          "fused_batch_seconds": 7.359375e-05,
+          "separate_scans_seconds": 0.0001357838125
+        },
+        {
+          "fused_batch_seconds": 7.36145625e-05,
+          "separate_scans_seconds": 0.000228625
+        },
+        {
+          "fused_batch_seconds": 6.4703125e-05,
+          "separate_scans_seconds": 0.0005866431875
+        }
+      ],
+      "words_per_mask": 8192
+    }
+  ],
+  "processor": "Apple M1",
+  "repetitions": 7,
+  "revision": "569a251 plus working tree",
+  "system": "Darwin 27.0.0",
+  "toolchain": "rustc 1.100.1 (20ddd0171 2026-11-25)"
+}
