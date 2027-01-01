@@ -26,6 +26,8 @@ jobs:
       - run: cargo clippy --workspace --all-targets --no-default-features --locked -- -D warnings
       - run: cargo doc --workspace --all-features --no-deps --locked
       - run: cargo package --locked --list
+      - name: Check crate contents with release artifacts present
+        run: python3 -B scripts/check_crate.py
       - run: cargo publish --dry-run --locked
   test:
     needs: lint

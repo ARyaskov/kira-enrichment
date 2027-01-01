@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.2
+
+- Keep release archives, checksums and the SBOM out of the crates.io package. GitHub Releases still provides all platform downloads.
+- Test the contents of the packaged crate with generated files present. The minimum supported Rust version remains 1.100.1.
+
 ## 0.2.1
 
 - Update flate2 to 1.2.0, serde_json to 1.0.158 and the Linux test dependency libc to 0.2.192. Refresh the main and fuzz lockfiles.

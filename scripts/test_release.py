@@ -188,6 +188,19 @@ class GithubRelease(unittest.TestCase):
         self.listing = self.enterContext(patch.object(github_release.subprocess, "check_output"))
         self.create = self.enterContext(patch.object(github_release.subprocess, "run"))
 
+    def test_publish_uses_assets_outside_the_checkout(self):
+        workflow = (ROOT / ".github/workflows/release.yml").read_text()
+        publish = workflow.split("\n  publish:\n")[1]
+        self.assertIn("path: ${{ runner.temp }}/artifacts", publish)
+        assets = self.directory / "artifacts"
+        assets.mkdir()
+        archive = assets / "cli.tar.gz"
+        archive.touch()
+        self.listing.return_value = "[]"
+        with patch.dict(os.environ, GITHUB_REF_NAME=TAG, RUNNER_TEMP=str(self.directory)):
+            github_release.main()
+        self.assertIn(archive, self.create.call_args.args[0])
+
     def test_create_once_and_preserve_existing_assets(self):
         earlier = [{"tag_name": "v0.0.0"}]
         self.listing.return_value = json.dumps([earlier])

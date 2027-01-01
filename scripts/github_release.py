@@ -28,5 +28,9 @@ def release(tag, artifacts):
                    check=True)
 
 
+def main():
+    release(os.environ["GITHUB_REF_NAME"], Path(os.environ.get("RUNNER_TEMP", ".")) / "artifacts")
+
+
 if __name__ == "__main__":
-    release(os.environ["GITHUB_REF_NAME"], Path("artifacts"))
+    main()

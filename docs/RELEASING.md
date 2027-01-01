@@ -15,7 +15,9 @@ An unrecognized state for a required check, a missing entry, or an unverified cr
 
 Third-party Actions are pinned to immutable commits. At authoring time the upstream versions were checkout v7.0.1, upload-artifact v7.0.2, download-artifact v8.0.2, setup-r v2.14.1 and crates-io-auth-action v1.0.6. Check their upstream release notes and commit identities before changing pins.
 
-`statistics.yml` runs the SciPy and integer CLI oracle, GSEA comparators and seeded multilevel calibration. `fuzz.yml` runs Linux AddressSanitizer parser checks on pull requests and release builds, with larger manual and scheduled campaigns and a scoped Miri job. `benchmarks.yml` captures repeat synthetic workloads. The workflows have not run on GitHub in this checkout. Actionlint 1.7.12 passed locally using the verified upstream archive. No local or hosted runner execution of these workflows was completed.
+`statistics.yml` runs the SciPy and integer CLI oracle, GSEA comparators and seeded multilevel calibration. `fuzz.yml` runs Linux AddressSanitizer parser checks on pull requests and release builds, with larger manual and scheduled campaigns and a scoped Miri job. `benchmarks.yml` captures repeat synthetic workloads. The [0.2.1 release run](https://github.com/ARyaskov/kira-enrichment/actions/runs/53143813168) completed the hosted release checks and published the crate and GitHub Release.
+
+The publish job downloads GitHub Release assets under `$RUNNER_TEMP/artifacts`, outside the Cargo source tree. The manifest also excludes the repository's `artifacts/` and `dist/` directories. Run `python3 -B scripts/check_crate.py` to reproduce the CI packaging check. It stages tracked sources in a temporary directory, adds sample build outputs and checks the actual crate archive for unexpected files and missing entry points.
 
 ## Release prerequisites
 
@@ -25,7 +27,7 @@ Third-party Actions are pinned to immutable commits. At authoring time the upstr
 4. Register the crate and configure a crates.io Trusted Publisher for this repository, the `release.yml` workflow, and the protected `crates-io` environment. Initial registration and ownership are repository-owner actions. Refer to [crates.io trusted publishing](https://crates.io/docs/trusted-publishing) and the [official authentication action](https://github.com/rust-lang/crates-io-auth-action).
 5. Confirm that the stable semantic version tag matches `Cargo.toml` and that the release build uses Rust 1.101.0. Creating a local tag does not publish a release. Push the tag only after authorization.
 
-The current release workflow builds native GNU Linux x86_64 and aarch64, Windows x86_64 MSVC, and macOS aarch64 archives. Each build runs the binary's help command and emits a SHA-256 checksum. Linux musl and Intel macOS builds, package-installation tests, full feature compatibility, and runtime CPU validation remain release gaps. The workflow generates a CycloneDX dependency SBOM and stages it with the archives. Its generation and attachment have not been verified by an actual workflow run. The crates.io dry run verified the packaged crate and aborted upload as requested. Provenance attestations are not implemented.
+The current release workflow builds native GNU Linux x86_64 and aarch64, Windows x86_64 MSVC, and macOS aarch64 archives. Each build runs the binary's help command and emits a SHA-256 checksum. Linux musl and Intel macOS builds, package-installation tests, full feature compatibility, and runtime CPU validation remain release gaps. The workflow generates a CycloneDX dependency SBOM and stages it with the archives. After publication, compare the downloaded crate with the local package and verify the four archive checksums and SBOM on GitHub Releases. Provenance attestations are not implemented.
 
 Only a push of a stable `vX.Y.Z` tag matching `Cargo.toml` can publish. Manual dispatch on an existing tag runs the checks without publishing.
 

@@ -29,7 +29,7 @@ kira-enrichment db validate fixture.kenrich
 
 Imports include GMT, GMX, TERM2GENE/TERM2NAME, GO OBO with GAF 2.2, organism-specific KEGG gene links, and Reactome pathway mapping TSVs. The CLI maps aligned memberships when the operating system can verify file immutability and otherwise uses the owned reader. Build against locally acquired resources. See [knowledge resources](docs/KNOWLEDGE_RESOURCES.md), [identifiers](docs/GENE_IDENTIFIERS.md), and [licensing](docs/DATA_LICENSES.md).
 
-Version 0.2.1 uses only [KENRCH02](docs/KENRICH_FORMAT.md). Rebuild unsupported snapshots from their original resources. Inspection verifies the directory and summary. Use `db validate` to check the full payload and graph. Use `--db-access auto` for normal operation. Explicit `mapped` requires OS-verified immutability.
+Version 0.2.2 uses only [KENRCH02](docs/KENRICH_FORMAT.md). Rebuild unsupported snapshots from their original resources. Inspection verifies the directory and summary. Use `db validate` to check the full payload and graph. Use `--db-access auto` for normal operation. Explicit `mapped` requires OS-verified immutability.
 
 ## Run ORA
 
