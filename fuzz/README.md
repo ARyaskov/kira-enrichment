@@ -1,12 +1,12 @@
 # Parser fuzzing
 
-Use the pinned nightly and cargo-fuzz to run the Linux x86_64 AddressSanitizer suite. The seed generator uses the production Rust 1.100.1 CLI and the checked-in synthetic fixtures.
+Use the pinned nightly and cargo-fuzz to run the Linux x86_64 AddressSanitizer suite. The seed generator uses the production Rust 1.101.0 CLI and the checked-in synthetic fixtures.
 
 ```sh
 rustup toolchain install nightly-2026-10-13 --profile minimal
-cargo +1.100.1 install --locked cargo-fuzz --version 0.13.2
+cargo +1.101.0 install --locked cargo-fuzz --version 0.13.2
 cargo +nightly-2026-10-13 metadata --locked --manifest-path fuzz/Cargo.toml --format-version 1
-cargo +1.100.1 build --locked --bin kira-enrichment
+cargo +1.101.0 build --locked --bin kira-enrichment
 python3 -B fuzz/run.py --binary target/debug/kira-enrichment
 ```
 

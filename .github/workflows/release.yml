@@ -39,7 +39,7 @@ jobs:
           if tag != 'v' + version:
               raise SystemExit('Tag and Cargo package version differ')
           PY
-          test "$(rustc --version | cut -d ' ' -f 2)" = 1.100.1
+          test "$(rustc --version | cut -d ' ' -f 2)" = 1.101.0
       - name: Test release policy and retry behavior
         run: python3 -B scripts/test_release.py
   builds:

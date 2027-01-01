@@ -168,8 +168,11 @@ pub fn fisher(
     let m = draws as u64;
     let numerator = observed as u64 * ((n - k) + observed as u64 - m);
     let denominator = (m - observed as u64) * (k - observed as u64);
-    let odds_ratio =
-        (numerator != 0 || denominator != 0).then(|| numerator as f64 / denominator as f64);
+    let odds_ratio = match (numerator, denominator) {
+        (0, 0) => None,
+        (_, 0) => Some(f64::INFINITY),
+        _ => Some(numerator as f64 / denominator as f64),
+    };
     if lo == hi
         || matches!(alternative, Alternative::Greater) && observed == lo
         || matches!(alternative, Alternative::Less) && observed == hi
@@ -232,6 +235,15 @@ mod tests {
 
     fn choose(n: u32, k: u32) -> u64 {
         (0..k).fold(1, |acc, i| acc * (n - i) as u64 / (i + 1) as u64)
+    }
+
+    #[test]
+    fn sample_odds_distinguish_undefined_zero_and_infinite_ratios() {
+        let odds = |k, x| fisher(4, k, 2, x, Alternative::Greater).unwrap().odds_ratio;
+        assert_eq!(odds(0, 0), None);
+        assert_eq!(odds(2, 0), Some(0.0));
+        assert_eq!(odds(2, 1), Some(1.0));
+        assert_eq!(odds(2, 2), Some(f64::INFINITY));
     }
 
     #[test]

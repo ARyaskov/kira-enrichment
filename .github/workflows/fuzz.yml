@@ -25,11 +25,11 @@ jobs:
       - name: Install pinned fuzz tools
         run: |
           rustup toolchain install nightly-2026-10-13 --profile minimal
-          cargo +1.100.1 install --locked cargo-fuzz --version 0.13.2
+          cargo +1.101.0 install --locked cargo-fuzz --version 0.13.2
       - name: Verify the fuzz lockfile
         run: cargo +nightly-2026-10-13 metadata --locked --manifest-path fuzz/Cargo.toml --format-version 1 > /dev/null
       - name: Build the production CLI for the synthetic KENRICH seed
-        run: cargo +1.100.1 build --locked --bin kira-enrichment
+        run: cargo +1.101.0 build --locked --bin kira-enrichment
       - name: Run the bounded parser suite
         env:
           EVENT_NAME: ${{ github.event_name }}

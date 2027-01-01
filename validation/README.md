@@ -1,6 +1,6 @@
 # Reproducing the two-repository checks
 
-Run from the enrichment repository in Bash. Use independent checkouts containing the bundle changes, Rust 1.100.1, Python 3.14 and fresh directories. The live test uses only the Python standard library. With cached Cargo dependencies, set `export CARGO_NET_OFFLINE=true` before building. For an offline run, also reuse the installed Python environment, R library and local archive described below. The production binaries need no network, Python or R installation.
+Run from the enrichment repository in Bash. Use independent checkouts containing the bundle changes, Rust 1.101.0, Python 3.14 and fresh directories. The live test uses only the Python standard library. With cached Cargo dependencies, set `export CARGO_NET_OFFLINE=true` before building. For an offline run, also reuse the installed Python environment, R library and local archive described below. The production binaries need no network, Python or R installation.
 
 ```bash
 SCG_DIR="$(cd "${KIRA_SCG_DIR:-../kira-scg}" && pwd)"
