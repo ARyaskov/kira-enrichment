@@ -8,6 +8,7 @@ description = "Offline functional enrichment for gene lists and complete ranked 
 repository = "https://github.com/ARyaskov/kira-enrichment"
 readme = "README.md"
 categories = ["science::bioinformatics", "command-line-utilities"]
+exclude = ["/dist/", "**/__pycache__/", "**/*.pyc"]
 
 [dependencies]
 clap = { version = "4.6.10", features = ["derive"] }
