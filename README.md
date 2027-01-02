@@ -1,15 +1,22 @@
 # kira-enrichment
 
-Offline functional enrichment for gene lists and complete signed rankings. The Rust library and CLI share a species-specific gene database and analysis engines. Use an explicit experimental universe so that annotation coverage and foreground selection have visible statistical consequences.
+`kira-enrichment` is an offline CLI and Rust library for interpreting gene
+expression results. Test a gene list for overrepresented pathways (ORA) or a
+complete signed ranking for gene set enrichment (preranked GSEA) using a
+species-specific database.
 
 ## Build and install
 
-Build on a 64-bit host with the pinned Rust **1.101.0** toolchain. The minimum supported version is **1.100.1**. The analysis engines require AVX2 with OS register support on x86_64 or NEON on aarch64. The hardware design baseline is 4 GiB installed RAM. Measurements include Linux x86_64 and native Apple Silicon. See [hardware support](docs/HARDWARE.md).
+Install from [crates.io](https://crates.io/crates/kira-enrichment) with Rust 1.100.1 or newer.
 
 ```sh
-cargo build --release --locked
-cargo install --locked --path .
+cargo install kira-enrichment --locked
+kira-enrichment --help
 ```
+
+For ORA, supply the genes eligible for selection as the background universe.
+
+Build on a 64-bit host with the pinned Rust **1.101.0** toolchain. The minimum supported version is **1.100.1**. The analysis engines require AVX2 with OS register support on x86_64 or NEON on aarch64. The hardware design baseline is 4 GiB installed RAM. Measurements include Linux x86_64 and native Apple Silicon. See [hardware support](docs/HARDWARE.md).
 
 Cargo dependencies must be available during installation. The resulting application runs without network access and without Python or R. R and Python are used in the development-only validation suites.
 
